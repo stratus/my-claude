@@ -1,7 +1,7 @@
 ---
 name: architect-reviewer
 description: Architecture review specialist. Use for cross-component changes, new dependencies, or when Architecture Decisions may be violated. Catches architectural drift and ensures decisions are followed.
-model: opus
+model: sonnet
 color: blue
 tools: Read, Glob, Grep, Bash
 maxTurns: 20

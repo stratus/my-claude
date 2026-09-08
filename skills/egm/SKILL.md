@@ -1,7 +1,7 @@
 ---
 name: egm
-description: Use when the user asks to "check the plan", "goldfish test", "is this design doc complete", or before implementing — verifies a fresh session could rebuild the plan from the doc alone.
-model: opus
+description: Use when the user says "check the plan", "goldfish test", or before implementing — verifies a fresh session could rebuild the plan from the doc.
+model: fable
 argument-hint: "[path/to/design-doc.md or inline description]"
 ---
 
@@ -89,7 +89,7 @@ When the checked document is a plan file, append (or replace, if one exists) a
 ```
 
 This makes the result durable state rather than conversation history — the same
-reasoning behind the Session Recovery block in `rules/design-first.md`. `/implement`
+reasoning behind the Session Recovery block `/plan` requires. `/implement`
 reads this block, so a verdict recorded here survives a context reset or a fresh
 session picking the plan up later.
 

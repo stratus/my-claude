@@ -2,9 +2,16 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "preferredNotifChannel": "terminal_bell",
   "alwaysThinkingEnabled": false,
-  "outputStyle": "Explanatory",
   "voiceEnabled": true,
-  "model": "opus[1m]",
+  "model": "opus",
+  "fastMode": true,
+  "modelSettings": {
+    "claude-opus-5": {
+      "effortLevel": "high"
+    }
+  },
+  "bashOutputMaxChars": 30000,
+  "taskOutputMaxChars": 30000,
   "theme": "dark",
   "tui": "fullscreen",
   "remoteControlAtStartup": true,
@@ -31,6 +38,15 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/block-secrets-wrapper.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/pretooluse-read-shunt.sh"
           }
         ]
       }
@@ -290,11 +306,11 @@
     "typescript-lsp@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
     "rust-analyzer-lsp@claude-plugins-official": true,
-    "skill-creator@claude-plugins-official": true,
-    "plugin-dev@claude-plugins-official": true,
-    "pr-review-toolkit@claude-plugins-official": true,
+    "skill-creator@claude-plugins-official": false,
+    "plugin-dev@claude-plugins-official": false,
+    "pr-review-toolkit@claude-plugins-official": false,
     "code-review@claude-plugins-official": true,
-    "claude-md-management@claude-plugins-official": true,
+    "claude-md-management@claude-plugins-official": false,
     "github@claude-plugins-official": true
   },
   "attribution": {
@@ -314,14 +330,11 @@
     ],
     "excludeDefault": false
   },
-  "env": {
-    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "70"
-  },
   "companyAnnouncements": [
     "Use /plan before complex features — design a phased approach before writing code",
     "Use /implement after a plan is approved — phased execution with quality gates",
     "Use /pr when ready to submit — structured PR with summary, changes, and test plan",
-    "Use /compact at ~70% context (auto-compact is set to 70%) — don't wait until you're out of space",
+    "Use /compact at ~70% context — don't wait for auto-compact to fire at the limit",
     "Use /clear between unrelated tasks — fresh context prevents drift and hallucination",
     "Use Esc Esc or /rewind when Claude goes off-track — rewind beats fixing in-place",
     "Copy templates/mcp.json.example to .mcp.json in new projects for Context7 + Playwright",

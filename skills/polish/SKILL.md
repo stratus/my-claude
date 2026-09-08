@@ -1,6 +1,6 @@
 ---
 name: polish
-description: Take a project from "it works" to "it's shippable" — audits, fixes findings, walks the Definition of Done, and scores release readiness. Use before a release or when work is feature-complete.
+description: Take work from "it works" to shippable — audits, fixes findings, walks the Definition of Done, scores release readiness. Use before a release.
 model: opus
 argument-hint: "[--non-interactive --journal <path>] [project-type: web|cli|infra]"
 ---

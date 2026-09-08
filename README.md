@@ -134,7 +134,7 @@ my-claude/
 │   ├── rules/*.md                # Auto-loaded rule files
 │   ├── agents/*.md               # 12 sub-agent definitions
 │   └── statusline/statusline.sh  # The 2-line session bar
-├── skills/<name>/SKILL.md        # 14 slash-command skills → ~/.claude/commands/
+├── skills/<name>/SKILL.md        # 15 slash-command skills → ~/.claude/commands/
 ├── hooks/*.sh                    # Event hooks → ~/.claude/hooks/ (chmod +x)
 ├── scripts/                      # Setup helpers (set-identity.sh, check-config.sh, ...)
 ├── tests/*.bats                  # bats suites for hooks + statusline
@@ -199,8 +199,8 @@ Each skill is a directory under `skills/` with a `SKILL.md`. Deployed to `~/.cla
 
 | Skill | Model | Purpose |
 |-------|-------|---------|
-| `/plan` | opus | Interview, design phased approach, produce implementation plan |
-| `/egm` | opus | Goldfish Protocol — verify design doc completeness before implementing |
+| `/plan` | fable | Interview, design phased approach, produce implementation plan |
+| `/egm` | fable | Goldfish Protocol — verify design doc completeness before implementing |
 | `/implement` | opus | Phased execution with quality gates after planning |
 | `/autopilot` | opus | Hands-off plan execution — runs phases, dispatches review agents, commits per phase |
 | `/audit` | sonnet | Read-only health report (code, security, docs, CUJ/AD) |
@@ -213,6 +213,7 @@ Each skill is a directory under `skills/` with a `SKILL.md`. Deployed to `~/.cla
 | `/cuj` | haiku | Scaffold a new Critical User Journey document |
 | `/ad` | haiku | Scaffold a new Architecture Decision Record |
 | `/remember` | haiku | Save learnings/patterns to persistent memory |
+| `/bulk-read` | haiku | Delegate large/multi-file reading to a haiku subagent — structured bullets instead of raw file contents |
 
 ## Rules
 
@@ -221,11 +222,9 @@ Every file in `config/rules/` deploys to `~/.claude/rules/`. Rules **without** `
 | Rule | Loads | Topic |
 |------|-------|-------|
 | `code-readability.md` | code files | Naming, function size, complexity limits |
-| `cujs-and-ads.md` | always | CUJ/ADR conventions, opt-out, staleness |
-| `definition-of-done.md` | always | Per-project-type DoD checklists |
-| `design-first.md` | always | Elephant-Goldfish Model, Goldfish-proof docs, session recovery |
+| `cujs-and-ads.md` | always | CUJ/ADR conventions, opt-out, staleness (slim; detail in `/cuj`, `/ad`) |
+| `design-first.md` | always | Goldfish principle + run `/egm` (slim; detail in `/plan`, `/egm`) |
 | `documentation.md` | `**/*.md` | README requirements, the "litmus test" |
-| `ecosystem-tools.md` | always | When to suggest TDD Guard, Trail of Bits, claude-rules-doctor |
 | `git.md` | always | Commit/branch/PR conventions |
 | `karpathy-principles.md` | always | Surface assumptions, surgical edits, verify-loop format |
 | `languages.md` | code files | Per-language linter/test commands |
@@ -233,7 +232,7 @@ Every file in `config/rules/` deploys to `~/.claude/rules/`. Rules **without** `
 | `security.md` | always | OWASP Top 10, secret hygiene, frontend security |
 | `testing.md` | test files | 80% coverage minimum, env splitting, smoke tests |
 
-Content that only matters at specific moments lives elsewhere, loaded on demand: the SRE reliability reference moved to `skills/plan/references/reliability.md` (used by `/plan`, `reliability-engineer`, `/ansible-audit`), the quality-workflow mental model merged into `config/CLAUDE.md`, and the `/rc` + `/voice` user reference moved to `docs/reference/remote-and-voice.md`.
+Content that only matters at specific moments lives elsewhere, loaded on demand: the SRE reliability reference moved to `skills/plan/references/reliability.md` (used by `/plan`, `reliability-engineer`, `/ansible-audit`), the Definition of Done checklist moved to `skills/polish/references/definition-of-done.md` (walked by `/polish`), the quality-workflow mental model merged into `config/CLAUDE.md`, and the `/rc` + `/voice` user reference moved to `docs/reference/remote-and-voice.md`.
 
 ## Hooks
 
@@ -241,8 +240,9 @@ Scripts in `hooks/` deploy to `~/.claude/hooks/` (made executable on install) an
 
 | Hook | Trigger | Purpose |
 |------|---------|---------|
-| `pretooluse-bash.sh` | PreToolUse (Bash) | Dangerous-pattern scan (`rm -rf /`, force-push to main, curl-piped-to-shell, etc.) + the 5-gate commit blocker + autopilot bypass |
+| `pretooluse-bash.sh` | PreToolUse (Bash) | Dangerous-pattern scan (`rm -rf /`, force-push to main, curl-piped-to-shell, etc.) + the 5-gate commit blocker + autopilot bypass + un-piped big-`cat` read-shunt nudge |
 | `block-secrets-wrapper.sh` → `block-secrets.py` | PreToolUse (Edit/Write) | Blocks writes to `.env`, `.pem`, `.key`, `secrets/`, `.ssh/`, and other sensitive files |
+| `pretooluse-read-shunt.sh` | PreToolUse (Read) | Blocks unranged reads of files over 350 lines; redirects to a ranged read or `/bulk-read` delegation (`SHUNT_MIN_LINES` tunes, `CLAUDE_READ_SHUNT=0` disables) |
 | `after-edit.sh` | PostToolUse (Edit/Write) | Runs formatters/linters (gofmt, prettier, ruff, etc.) |
 | `notify.sh` | Notification | macOS / Linux / WSL desktop notifications |
 | `session-start-prune-markers.sh` | SessionStart (startup) | Deletes review markers older than 1h to prevent stale-marker confusion |
@@ -295,11 +295,13 @@ after `make install` — no manual `/plugin install` steps to remember.
 }
 ```
 
-Currently enabled (10, all first-party `@claude-plugins-official`): four language servers
-(`pyright`, `typescript`, `gopls`, `rust-analyzer`), workflow tooling (`skill-creator`,
-`plugin-dev`, `pr-review-toolkit`, `code-review`, `claude-md-management`), and `github`.
-`anthropics/claude-plugins-community` is registered via `extraKnownMarketplaces` but
-nothing is enabled from it yet.
+Currently enabled (6, all first-party `@claude-plugins-official`): four language servers
+(`pyright`, `typescript`, `gopls`, `rust-analyzer`), `code-review`, and `github`. Four
+more are declared but disabled (`skill-creator`, `plugin-dev`, `pr-review-toolkit`,
+`claude-md-management`): their skill/agent descriptions load into every session's
+listing budget while being useful only when authoring plugins/skills — flip to `true`
+for the session that needs one. `anthropics/claude-plugins-community` is registered via
+`extraKnownMarketplaces` but nothing is enabled from it yet.
 
 **Versions float — pinning is not available upstream.** Marketplace entries store only
 `{source, repo}`, `anthropics/claude-plugins-official` publishes no tags or releases, and

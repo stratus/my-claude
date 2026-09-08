@@ -38,6 +38,43 @@ if [[ -z "$COMMAND" ]]; then
 fi
 
 # -----------------------------------------------------------------------------
+# Read-shunt nudge — an un-piped `cat`/`bat`/`more`/`less` of a large file
+# dumps every line into context, the same cost as an unranged Read (see
+# pretooluse-read-shunt.sh). Piped or redirected invocations pass untouched:
+# they are targeted reads or writes. This MUST run before the fast-path
+# below, which would otherwise exit 0 on any `cat ...`.
+# -----------------------------------------------------------------------------
+if [[ "${CLAUDE_READ_SHUNT:-1}" != "0" ]] \
+   && echo "$COMMAND" | grep -qE '^[[:space:]]*(cat|bat|more|less)[[:space:]]' \
+   && ! echo "$COMMAND" | grep -qE '[|<>&;]' \
+   && ! echo "$COMMAND" | grep -qE '(cat|less|head|tail|more|bat)\s+.*\.env'; then
+    # (The .env exclusion lets Phase A's secret-read block fire with its
+    # security message instead of a misleading "too many lines" nudge.)
+    SHUNT_MIN_LINES="${SHUNT_MIN_LINES:-350}"
+    SHUNT_TOTAL_LINES=0
+    set -f  # no pathname expansion while word-splitting the command
+    for shunt_arg in $COMMAND; do
+        case "$shunt_arg" in
+            cat|bat|more|less|-*) continue ;;
+        esac
+        shunt_arg="${shunt_arg%\"}"; shunt_arg="${shunt_arg#\"}"
+        shunt_arg="${shunt_arg%\'}"; shunt_arg="${shunt_arg#\'}"
+        if [[ -f "$shunt_arg" ]]; then
+            shunt_n=$(wc -l < "$shunt_arg" 2>/dev/null | tr -d '[:space:]') || shunt_n=0
+            [[ "$shunt_n" =~ ^[0-9]+$ ]] && SHUNT_TOTAL_LINES=$((SHUNT_TOTAL_LINES + shunt_n))
+        fi
+    done
+    set +f
+    if [[ "$SHUNT_TOTAL_LINES" -gt "$SHUNT_MIN_LINES" ]]; then
+        echo "📏 Large read intercepted: this command would dump $SHUNT_TOTAL_LINES lines into context (threshold: $SHUNT_MIN_LINES)." >&2
+        echo "  1. Need a specific section? Pipe through grep/sed for the range you need — filtered invocations pass this check." >&2
+        echo "  2. Need an overview or several files? Use the /bulk-read skill — a haiku subagent reads them and returns structured bullets." >&2
+        echo "(Kill-switch for this session: CLAUDE_READ_SHUNT=0)" >&2
+        exit 2
+    fi
+fi
+
+# -----------------------------------------------------------------------------
 # Fast-path — built-in read-only commands cannot trip the dangerous-pattern
 # scan AND cannot be `git commit`, so they exit immediately without paying
 # the cost of Phase A's regex sweep. The command list matches Claude Code's

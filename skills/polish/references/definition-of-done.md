@@ -1,7 +1,3 @@
----
-description: Definition of Done checklists — verify before marking any task complete
----
-
 # Definition of Done
 
 **Nothing is "done" until these are verified.** Check applicable items before marking complete.

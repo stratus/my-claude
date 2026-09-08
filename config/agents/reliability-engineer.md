@@ -1,7 +1,7 @@
 ---
 name: reliability-engineer
 description: Reliability engineering specialist. Use during /plan to pressure-test designs for SLOs, failure modes, observability, rollback, and capacity. Versed in Google SRE Book/Workbook and Release It! (Nygard).
-model: opus
+model: sonnet
 color: cyan
 tools: Read, Glob, Grep, Bash
 maxTurns: 20

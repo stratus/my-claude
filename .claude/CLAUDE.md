@@ -111,12 +111,13 @@ make install CLAUDE_TARGETS="~/.claude ~/.claude-corp"
 - Rules in `config/rules/` use `paths:` frontmatter (official key) to scope loading to matching files; rules without `paths:` load into every session. **Never use `globs:`** — Claude Code silently ignores unknown keys and loads the rule unconditionally. `scripts/check-config.sh` (and CI) enforce this.
 - On-demand references live outside `rules/`: SRE reliability material is at `skills/plan/references/reliability.md`.
 
-### Skills (14 total)
+### Skills (15 total)
 - One directory per skill under `skills/`
 - Must have `SKILL.md` with YAML frontmatter (`name`, `description`, `model`)
 - All skills must have explicit `model:` (haiku for mechanical, sonnet for reasoning, opus for quality ceiling)
 - Sections: When to Use, Process, Output, Examples
 - Key skills: `/plan` → `/egm` → `/implement` → `/audit` → `/polish` → `/learnings`
+- Token-saver: `/bulk-read` delegates large/multi-file reading to a haiku subagent; paired with the read-shunt hooks below
 - Hands-off variant: `/plan` → `/autopilot <slug>` runs the whole plan unattended; stops only on hook exit 2, sandbox/network deny, or repeated test failure
 - See `skills/commit-messages/SKILL.md` for reference
 
@@ -141,7 +142,8 @@ skills; the slash-dispatch surface stays the only interrupt path.
 - Markdown files in `config/agents/` with frontmatter: `model`, `tools`, `maxTurns`, `color`
 - code-reviewer, security-analyst, and debug-specialist carry `memory: local` — persistent per-project agent memory under `.claude/agent-memory-local/<name>/`, never committed
 - Core workflow: code-reviewer → security-analyst → docs-updater
-- Quality specialists: integration-tester, cuj-verifier, architect-reviewer (opus), reliability-engineer (opus), ux-reviewer
+- Quality specialists: integration-tester, cuj-verifier, architect-reviewer (sonnet), reliability-engineer (sonnet), ux-reviewer
+- **Model tiers** (deliberate): fable = `/plan` + `/egm` skills only (design ceiling); opus = code-reviewer, debug-specialist, security-analyst, `/implement`, `/polish`, `/autopilot` (correctness/security ceiling); sonnet = checklist-walking reviewers and stack specialists; haiku = mechanical skills, docs-updater, and `/bulk-read` delegation. Don't upgrade an agent's model without a quality regression to point at.
 - Stack specialists: react-frontend, python-backend, ansible-engineer, debug-specialist
 
 ### Pre-Commit Gate (5 blocking gates)
@@ -159,9 +161,13 @@ skills; the slash-dispatch surface stays the only interrupt path.
 
 Declared in `config/settings.json` via `enabledPlugins` (`{"plugin-id@marketplace-id": true}`)
 and `extraKnownMarketplaces`, so a fresh machine reproduces the set through `make install`
-instead of manual `/plugin install` steps. Enabled today (10, all first-party): 4 LSPs
-(pyright, typescript, gopls, rust-analyzer), 5 workflow plugins (skill-creator,
-plugin-dev, pr-review-toolkit, code-review, claude-md-management), and github.
+instead of manual `/plugin install` steps. Enabled today (6, all first-party): 4 LSPs
+(pyright, typescript, gopls, rust-analyzer), code-review, and github. Four more are
+declared `false` (skill-creator, plugin-dev, pr-review-toolkit, claude-md-management):
+they inject large skill/agent descriptions into every session's listing — plugin-dev's
+7 skill descriptions alone outweigh this repo's whole skill budget — and are only
+useful when actually authoring plugins/skills or reviewing PRs with that toolkit.
+Flip to `true` (or `/plugin install`) for the session that needs one, then flip back.
 
 Plugin versions **float** — the marketplace stores no ref, the repo publishes no tags,
 and a plugin's `"version"` is metadata, not a pin. Prefer first-party plugins, keep the
@@ -175,6 +181,28 @@ worse. `security-guidance`, `feature-dev`, `hookify`, and `commit-commands` are
 deliberately excluded — `security-analyst`, `/implement`, hand-written hooks, and
 `/commit-messages` already cover them. `skill-creator` is worth knowing about: it runs
 evals against a skill to measure trigger accuracy, which beats guessing at descriptions.
+
+### Token-efficiency posture (settings.json)
+
+Deliberate choices — don't "fix" them without a reason:
+
+- `model: "opus"` (not `opus[1m]`): the 1M window let huge contexts accumulate and be
+  re-sent with every request, and it inflated the skill-listing budget 5x. 200k +
+  compaction is the efficient posture.
+- `fastMode: true`: speed buy for interactive work (Opus 5 only, higher per-token
+  cost) — paid for by the context diet, not free.
+- `modelSettings.claude-opus-5.effortLevel: "high"`: explicit pin; use `/effort low`
+  per-session for mechanical work.
+- `bashOutputMaxChars` / `taskOutputMaxChars: 30000`: verbose output overflows to a
+  file instead of context.
+- No `outputStyle`: the Explanatory style added output tokens to every response; opt
+  in per-session with `/output-style explanatory`.
+- No `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`: that env var is honored only as a shell
+  export — in the settings `env` block it is **silently ignored** (was a no-op here
+  for its entire life). Export it in your shell profile if you want early compaction.
+- Global CLAUDE.md + unconditional rules are kept lean on purpose (~10k chars total);
+  workflow detail lives in on-demand skills. Before adding an always-loaded line, ask
+  whether a skill or a `paths:`-scoped rule can carry it instead.
 
 ### Never sync deployed settings back into the repo
 
@@ -202,9 +230,10 @@ deployed file.
 - Must be executable (`chmod +x`)
 - Referenced from `config/settings.json`
 
-Wired events (6):
-- **PreToolUse / Bash** → `pretooluse-bash.sh` (dangerous-pattern scan + 5-gate commit blocker + autopilot bypass)
+Wired events (7):
+- **PreToolUse / Bash** → `pretooluse-bash.sh` (dangerous-pattern scan + 5-gate commit blocker + autopilot bypass + un-piped big-`cat` read-shunt nudge)
 - **PreToolUse / Edit|Write** → `block-secrets-wrapper.sh` (fast secret-path veto)
+- **PreToolUse / Read** → `pretooluse-read-shunt.sh` (Spotify-pattern token saver: blocks an unranged Read of a file over `SHUNT_MIN_LINES` (350) and redirects to a ranged Read or the `/bulk-read` haiku delegation; kill-switch `CLAUDE_READ_SHUNT=0`; binary/media extensions exempt)
 - **PostToolUse / Edit|Write** → `after-edit.sh` (background format-on-save with timeout guard)
 - **Notification** → `notify.sh` (desktop notifications)
 - **SessionStart / startup** → `session-start-prune-markers.sh` (delete review markers >1h old to prevent stale-marker confusion)

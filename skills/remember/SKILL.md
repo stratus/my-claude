@@ -1,6 +1,6 @@
 ---
 name: remember
-description: Save learnings, patterns, and preferences to persistent memory. Use when the user says "remember this", encounters a hard-won fix, or wants to preserve context across sessions.
+description: Save learnings and preferences to persistent memory. Use when the user says "remember this" or after a hard-won fix.
 model: haiku
 ---
 

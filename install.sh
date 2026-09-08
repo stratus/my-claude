@@ -368,6 +368,7 @@ STALE_FILES=(
     "rules/reliability.md"         # moved to commands/plan/references/
     "hooks/end-of-turn.sh"         # unwired stub, deleted from repo
     "rules/ecosystem-tools.md"     # always-loaded rule → README "Ecosystem" section
+    "rules/definition-of-done.md"  # duplicate of polish/references/definition-of-done.md
 )
 for stale in "${STALE_FILES[@]}"; do
     if [ -f "$CLAUDE_DIR/$stale" ]; then
