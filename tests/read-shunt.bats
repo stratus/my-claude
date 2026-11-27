@@ -19,6 +19,7 @@ setup() {
     mkdir -p "$HOME/.claude/review-markers"
     unset CLAUDE_READ_SHUNT || true
     unset SHUNT_MIN_LINES || true
+    unset CLAUDE_CONFIG_DIR || true
     BIG="$BATS_TEST_TMPDIR/big.txt"
     SMALL="$BATS_TEST_TMPDIR/small.txt"
     seq 500 > "$BIG"

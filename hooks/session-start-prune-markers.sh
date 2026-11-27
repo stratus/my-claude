@@ -20,7 +20,9 @@
 
 set -euo pipefail
 
-MARKER_DIR="$HOME/.claude/review-markers"
+# Config dir resolved at runtime so a copy under another CLAUDE_CONFIG_DIR works.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+MARKER_DIR="$CLAUDE_DIR/review-markers"
 PRUNE_AGE_MIN=60  # minutes
 
 # Bail silently if the marker dir doesn't exist yet (first-ever session).

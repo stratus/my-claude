@@ -5,9 +5,13 @@
 # CLAUDE_TARGETS: space-separated list of directories to install into.
 # Defaults to ~/.claude. Override to deploy to multiple instances:
 #   make install CLAUDE_TARGETS="~/.claude ~/.claude-corp"
+#   make install CLAUDE_TARGETS=~/.claude-corp OVERLAY_DIR=overlay/corp
 #
 
 CLAUDE_TARGETS ?= ~/.claude
+# OVERLAY_DIR: optional private overlay merged on top of the repo files
+# (settings.patch.json, skills/, rules/, CLAUDE.append.md), e.g. overlay/corp.
+OVERLAY_DIR ?=
 
 .PHONY: all help install clean set-identity unset-identity unset-git-identity reset-all-identity
 
@@ -32,13 +36,14 @@ help:
 	@echo ""
 	@echo "Variables:"
 	@echo "  CLAUDE_TARGETS       - Space-separated install dirs (default: ~/.claude)"
+	@echo "  OVERLAY_DIR          - Overlay dir merged on top of the repo (relative to repo root)"
 	@echo "  FORCE_UPDATE         - Set to 1 to skip prompts on diverged files"
 
 install:
 	@for target in $(CLAUDE_TARGETS); do \
 		echo ""; \
 		echo "🤖 Installing my-claude configuration to $$target..."; \
-		CLAUDE_DIR="$$target" ./install.sh; \
+		CLAUDE_DIR="$$target" OVERLAY_DIR="$(OVERLAY_DIR)" ./install.sh; \
 	done
 
 set-identity:

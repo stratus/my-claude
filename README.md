@@ -14,7 +14,7 @@ This repo is the source of truth for a Claude Code setup that emphasizes:
 
 ## Prerequisites
 
-- **macOS or Linux** — installer uses BSD `sed -i ''` on macOS; pre-commit gate handles both BSD and GNU `date`.
+- **macOS or Linux** — installer needs `python3`; pre-commit gate handles both BSD and GNU `date`.
 - **bash 4+ recommended** (bash 3.2 on macOS works but lacks some features the inner skills assume)
 - **`jq`** — required by `pretooluse-bash.sh`, `notify.sh`, `after-edit.sh`
 - **`python3`** — required by `block-secrets.py` (the Read/Edit/Write secrets blocker)
@@ -43,6 +43,12 @@ To deploy the same config to a secondary Claude instance (e.g., a corp-managed i
 
 ```bash
 make install CLAUDE_TARGETS="~/.claude ~/.claude-corp"
+```
+
+Paths written as `~/.claude/` in the repo are rewritten to each target dir at install time. To layer private, untracked-upstream settings and skills on one target, point `OVERLAY_DIR` at an overlay dir (see `.claude/CLAUDE.md` → Deployment for the merge rules):
+
+```bash
+make install CLAUDE_TARGETS=~/.claude-corp OVERLAY_DIR=overlay/corp
 ```
 
 To remove a deployed config (creates a backup first):
@@ -137,7 +143,7 @@ my-claude/
 ├── skills/<name>/SKILL.md        # 15 slash-command skills → ~/.claude/commands/
 ├── hooks/*.sh                    # Event hooks → ~/.claude/hooks/ (chmod +x)
 ├── scripts/                      # Setup helpers (set-identity.sh, check-config.sh, ...)
-├── tests/*.bats                  # bats suites for hooks + statusline
+├── tests/*.bats                  # bats suites for installer, hooks + statusline
 ├── docs/                         # Reference docs (GUIDE.md, mcp-setup.md)
 ├── templates/                    # Project scaffolds + doc templates
 │   ├── nextjs/.claude/CLAUDE.md

@@ -15,7 +15,7 @@ HOOK="$BATS_TEST_DIRNAME/../hooks/pretooluse-bash.sh"
 setup() {
     export HOME="$BATS_TEST_TMPDIR/home"
     mkdir -p "$HOME/.claude/review-markers"
-    unset CLAUDE_AUTOPILOT || true
+    unset CLAUDE_AUTOPILOT CLAUDE_CONFIG_DIR || true
 }
 
 run_hook() {

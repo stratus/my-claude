@@ -21,6 +21,9 @@
 
 set -euo pipefail
 
+# Config dir resolved at runtime so a copy under another CLAUDE_CONFIG_DIR works.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
 INPUT=$(cat)
 CMD_NAME=$(echo "$INPUT" | jq -r '.command_name // empty')
 CMD_SRC=$(echo "$INPUT"  | jq -r '.command_source // "unknown"')
@@ -29,7 +32,7 @@ CMD_ARGS=$(echo "$INPUT" | jq -r '.command_args // ""')
 # Bail silently if no command name (malformed event).
 [[ -z "$CMD_NAME" ]] && exit 0
 
-LOG="$HOME/.claude/skill-usage.log"
+LOG="$CLAUDE_DIR/skill-usage.log"
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
 # Atomic append (one printf, single write syscall).

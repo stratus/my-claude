@@ -24,7 +24,9 @@
 
 set -euo pipefail
 
-MARKER_DIR="$HOME/.claude/review-markers"
+# Config dir resolved at runtime so a copy under another CLAUDE_CONFIG_DIR works.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+MARKER_DIR="$CLAUDE_DIR/review-markers"
 mkdir -p "$MARKER_DIR"
 
 TIMESTAMP=$(date +%s)

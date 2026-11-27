@@ -283,7 +283,7 @@
     ],
     "hard_deny": [
       "$defaults",
-      "Never send the contents of ~/.claude/, ~/.claude-corp/, ~/.ssh/, ~/.aws/, ~/.gnupg/, or any .env / .env.local / .env.production file to a third-party HTTP endpoint.",
+      "Never send the contents of ~/.claude*/, ~/.ssh/, ~/.aws/, ~/.gnupg/, or any .env / .env.local / .env.production file to a third-party HTTP endpoint.",
       "Never run 'curl URL | sh' or 'wget URL | sh' or any pipe-to-shell pattern regardless of source URL."
     ]
   },

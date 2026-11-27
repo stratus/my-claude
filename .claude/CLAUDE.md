@@ -83,9 +83,16 @@ make clean                # Remove ~/.claude/ (creates backup first)
 
 # Multi-target: deploy to additional Claude instances
 make install CLAUDE_TARGETS="~/.claude ~/.claude-corp"
+
+# Private overlay merged on top (run from a checkout that has the overlay dir)
+make install CLAUDE_TARGETS=~/.claude-corp OVERLAY_DIR=overlay/corp
 ```
 
-**Smart deploy**: `install.sh` copies new files and compares existing ones by SHA-256 checksum. On content mismatch, it shows a diff and prompts to overwrite or keep the local version. Use `FORCE_UPDATE=1` to skip prompts. Use `CLAUDE_TARGETS` to deploy to multiple directories in one go.
+**Staged deploy**: `install.sh` removes retired files (and symlinks under `statusline/`), then builds the full target in a temp staging dir and compares it file by file (SHA-256) against the target. On content mismatch it shows a diff and prompts to overwrite or keep the local version; an unchanged repo and overlay produce no prompts. Target files staging does not contain (externally installed skills in `commands/`) are never touched. Use `FORCE_UPDATE=1` to skip prompts.
+
+**Rendering**: in staged `*.md`, `*.sh`, `*.py` and `settings.json`, `~/.claude/` becomes the target's tilde form and `$HOME/.claude/` its `$HOME` form (both absolute when the target is outside `$HOME`). `~/.claude/plans` is never rendered: plans are shared across config dirs. Write the privacy rule as `~/.claude*/` so it covers every config dir. Hooks also resolve `CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"` at runtime, so a hand-copied hook still works.
+
+**Overlay** (`OVERLAY_DIR`, relative to the repo root): `settings.patch.json` is merged into the rendered settings before the live `skillOverrides` merge. Objects merge recursively; `permissions.{allow,ask,deny}` and `autoMode.{environment,allow,soft_deny,hard_deny}` arrays concatenate and de-duplicate; other arrays are replaced; a key set to `null` is deleted. `skills/<name>/`, `rules/*.md` and `CLAUDE.append.md` are added to staging. Overlay content is never rendered, so write its paths as the target needs them. Fixture: `tests/fixtures/overlay/`. An overlay that sets `hooks.<event>` replaces that array, so it must repeat the repo hooks; the installer fails if `pretooluse-bash.sh` or `block-secrets-wrapper.sh` drop out of `PreToolUse`. Removing an overlay later leaves its skills and rules in the target; delete them by hand. **`overlay/` is never committed to this public repo** — it lives only in the private fork (or anywhere outside the repo, via an absolute `OVERLAY_DIR`).
 
 ## File Structure
 
@@ -99,8 +106,9 @@ make install CLAUDE_TARGETS="~/.claude ~/.claude-corp"
 | `hooks/*` | `~/.claude/hooks/` | Event hooks (made executable) |
 | `scripts/set-identity.sh` | (invoked, not deployed) | Interactive setup for `$CLAUDE_DIR/identity.json` |
 | `scripts/check-config.sh` | (invoked, not deployed) | Repo consistency checks; also run in CI |
+| `scripts/measure-context.sh` | (invoked, not deployed) | Estimates always-loaded instruction bytes for a config dir + cwd |
 | `config/statusline/statusline.sh` | `~/.claude/statusline/statusline.sh` | The 2-line session bar (bash + jq) |
-| `tests/*.bats` | (not deployed) | bats suites for `pretooluse-bash.sh` and the statusline |
+| `tests/*.bats` | (not deployed) | bats suites for the installer, `pretooluse-bash.sh`, the read shunt and the statusline |
 | `templates/cuj-template.md` | (manual copy) | CUJ document template |
 | `templates/ad-template.md` | (manual copy) | Architecture Decision Record template |
 | `templates/mcp.json.example` | (manual copy) | Recommended MCP servers for new projects |
@@ -216,9 +224,10 @@ copying the live file.
 
 ### settings.json is deploy-merged, not just copied
 
-`copy_if_missing` is a whole-file `cp`, so any key that exists only in the deployed
-`~/.claude/settings.json` is destroyed by `FORCE_UPDATE=1`. `install.sh` therefore
-snapshots live `skillOverrides` *before* the copy and re-merges after: repo-owned skills
+`settings.json` is built whole in staging and copied over the deployed file, so any key
+that exists only in the deployed `~/.claude/settings.json` is destroyed by
+`FORCE_UPDATE=1`. `install.sh` therefore reads the live `skillOverrides` and merges them
+into the staged file (after the overlay patch): repo-owned skills
 (anything with `skills/<name>/SKILL.md`) take the repo's value, everything else — corp
 skills under `$CLAUDE_DIR/skills/`, synced claude.ai skills, anything toggled via
 `/skills` — is carried forward. Add new always-local settings keys to

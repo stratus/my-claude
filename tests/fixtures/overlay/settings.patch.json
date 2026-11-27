@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": ["Bash(git status)", "Bash(overlay-only)"]
+  },
+  "autoMode": {
+    "environment": ["Overlay environment line."]
+  },
+  "sandbox": {
+    "network": {
+      "allowedDomains": ["overlay.example.com"]
+    }
+  },
+  "env": {
+    "OVERLAY_VAR": "1"
+  },
+  "voiceEnabled": null,
+  "claudeMdExcludes": ["/Users/someone/.claude/CLAUDE.md", "~/.claude/rules/*.md"]
+}

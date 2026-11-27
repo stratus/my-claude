@@ -24,6 +24,9 @@
 
 set -euo pipefail
 
+# Config dir resolved at runtime so a copy under another CLAUDE_CONFIG_DIR works.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
 INPUT=$(cat)
 
 # Cheap JSON extract — tool_input.file_path is always a flat string.
@@ -37,14 +40,14 @@ FILE_PATH=$(printf '%s' "$INPUT" \
 # No file_path detected — let Python handle whatever this is (it has its own
 # fail-open error handling and may fall back on tool_input.path / .filename).
 if [[ -z "$FILE_PATH" ]]; then
-    exec python3 ~/.claude/hooks/block-secrets.py <<< "$INPUT"
+    exec python3 "$CLAUDE_DIR/hooks/block-secrets.py" <<< "$INPUT"
 fi
 
 # Sensitive-extension shortlist — any of these need Python's full check
 # (Python also handles the case where the extension is uppercase, etc.).
 case "$FILE_PATH" in
     *.pem|*.PEM|*.key|*.KEY|*.p12|*.pfx|*.jks|*.keystore|*.crt|*.cer)
-        exec python3 ~/.claude/hooks/block-secrets.py <<< "$INPUT"
+        exec python3 "$CLAUDE_DIR/hooks/block-secrets.py" <<< "$INPUT"
         ;;
 esac
 
@@ -62,7 +65,7 @@ case "$FILE_PATH" in
     *.gitconfig|*/.git/config|*.git-credentials|\
     *.pgpass|*.my.cnf|*.mongorc.js|\
     */service-account.json|*/service_account.json|*/gcloud/credentials.db)
-        exec python3 ~/.claude/hooks/block-secrets.py <<< "$INPUT"
+        exec python3 "$CLAUDE_DIR/hooks/block-secrets.py" <<< "$INPUT"
         ;;
 esac
 

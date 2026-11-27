@@ -27,6 +27,9 @@
 
 set -euo pipefail
 
+# Config dir resolved at runtime so a copy under another CLAUDE_CONFIG_DIR works.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
 # -----------------------------------------------------------------------------
 # Shared parse — done once for both phases.
 # -----------------------------------------------------------------------------
@@ -236,7 +239,7 @@ fi
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-MARKER_DIR="$HOME/.claude/review-markers"
+MARKER_DIR="$CLAUDE_DIR/review-markers"
 MARKER_TTL=600  # 10 minutes in seconds
 
 SECURITY_PATTERNS='(auth|login|session|token|password|credential|crypto|encrypt|decrypt|hash|permission|role|access|middleware|security|cors|csrf|sanitiz|validat|secret|oauth|jwt|cookie|firewall)'

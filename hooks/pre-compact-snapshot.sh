@@ -27,13 +27,16 @@
 
 set -euo pipefail
 
+# Config dir resolved at runtime so a copy under another CLAUDE_CONFIG_DIR works.
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
 INPUT=$(cat)
 TRIGGER=$(echo "$INPUT" | jq -r '.trigger // .matcher // "unknown"')
 
 CWD="$(pwd)"
 # cwd-slug: same scheme as ~/.claude/projects/ uses (slashes → dashes, leading dash kept).
 SLUG="${CWD//\//-}"
-SNAPSHOT_DIR="$HOME/.claude/projects/$SLUG"
+SNAPSHOT_DIR="$CLAUDE_DIR/projects/$SLUG"
 mkdir -p "$SNAPSHOT_DIR" 2>/dev/null || true
 
 SNAP="$SNAPSHOT_DIR/last-pre-compact.md"
@@ -69,7 +72,8 @@ fi
 
 # Locate the most recently modified plan file (if any).
 PLAN_BLOCK=""
-PLAN_DIR="$HOME/.claude/plans"
+# Plans are shared by every config dir, so this is not CLAUDE_DIR.
+PLAN_DIR=~/.claude/plans
 if [[ -d "$PLAN_DIR" ]]; then
     LATEST_PLAN=$(ls -1t "$PLAN_DIR"/*.md 2>/dev/null | head -1 || true)
     if [[ -n "$LATEST_PLAN" ]]; then
