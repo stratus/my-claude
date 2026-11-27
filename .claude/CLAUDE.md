@@ -119,7 +119,7 @@ make install CLAUDE_TARGETS=~/.claude-corp OVERLAY_DIR=overlay/corp
 - Rules in `config/rules/` use `paths:` frontmatter (official key) to scope loading to matching files; rules without `paths:` load into every session. **Never use `globs:`** — Claude Code silently ignores unknown keys and loads the rule unconditionally. `scripts/check-config.sh` (and CI) enforce this.
 - On-demand references live outside `rules/`: SRE reliability material is at `skills/plan/references/reliability.md`.
 
-### Skills (15 total)
+### Skills (16 total)
 - One directory per skill under `skills/`
 - Must have `SKILL.md` with YAML frontmatter (`name`, `description`, `model`)
 - All skills must have explicit `model:` (haiku for mechanical, sonnet for reasoning, opus for quality ceiling)

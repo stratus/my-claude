@@ -140,7 +140,7 @@ my-claude/
 │   ├── rules/*.md                # Auto-loaded rule files
 │   ├── agents/*.md               # 9 sub-agent definitions
 │   └── statusline/statusline.sh  # The 2-line session bar
-├── skills/<name>/SKILL.md        # 15 slash-command skills → ~/.claude/commands/
+├── skills/<name>/SKILL.md        # 16 slash-command skills → ~/.claude/commands/
 ├── hooks/*.sh                    # Event hooks → ~/.claude/hooks/ (chmod +x)
 ├── scripts/                      # Setup helpers (set-identity.sh, check-config.sh, ...)
 ├── tests/*.bats                  # bats suites for installer, hooks + statusline
@@ -208,6 +208,7 @@ Each skill is a directory under `skills/` with a `SKILL.md`. Deployed to `~/.cla
 | `/autopilot` | opus | Hands-off plan execution — runs phases, dispatches review agents, commits per phase |
 | `/audit` | sonnet | Read-only health report (code, security, docs, CUJ/AD) |
 | `/polish` | opus | Fix audit findings, walk DoD, score 0-100, save learnings |
+| `/systematic-debugging` | opus | Root cause before fixes: reproduce, trace, one hypothesis at a time (adapted from superpowers 7.0.2, MIT) |
 | `/learnings` | haiku | Capture what went well/wrong after a feature or hard fix |
 | `/security-audit` | sonnet | Vulnerability scan with OWASP reference material |
 | `/ansible-audit` | sonnet | Production-readiness audit for Ansible playbooks, roles, collections, molecule scenarios |
