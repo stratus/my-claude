@@ -190,7 +190,7 @@ Complete each phase before moving to the next.
    - Simplest possible reproduction
    - Automated test if possible
    - One-off test script if no framework
-   - Written before the fix
+   - Required before the fix
 
 2. **Implement Single Fix**
    - Address the root cause identified
