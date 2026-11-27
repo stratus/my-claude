@@ -197,10 +197,12 @@ Deliberate choices — don't "fix" them without a reason:
 - `model: "opus"` (not `opus[1m]`): the 1M window let huge contexts accumulate and be
   re-sent with every request, and it inflated the skill-listing budget 5x. 200k +
   compaction is the efficient posture.
-- `fastMode: true`: speed buy for interactive work (Opus 5 only, higher per-token
-  cost) — paid for by the context diet, not free.
-- `modelSettings.claude-opus-5.effortLevel: "high"`: explicit pin; use `/effort low`
-  per-session for mechanical work.
+- No `fastMode` or `alwaysThinkingEnabled`: thinking is controlled by effort on Opus
+  5.x, and `/fast` stays available per session (higher per-token cost).
+- `modelSettings.<model>.effortLevel: "high"` for `claude-opus-5`, `claude-opus-5-5` and
+  `claude-opus-5-5[1m]` (which key the `[1m]` variant reads is unverified, so both are
+  set). Use `/effort low` per-session for mechanical work; if `/effort` shows another
+  value, `/effort high` once writes the key the build reads — copy that key here.
 - `bashOutputMaxChars` / `taskOutputMaxChars: 30000`: verbose output overflows to a
   file instead of context.
 - No `outputStyle`: the Explanatory style added output tokens to every response; opt
