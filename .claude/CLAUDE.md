@@ -170,8 +170,10 @@ skills; the slash-dispatch surface stays the only interrupt path.
 
 Declared in `config/settings.json` via `enabledPlugins` (`{"plugin-id@marketplace-id": true}`)
 and `extraKnownMarketplaces`, so a fresh machine reproduces the set through `make install`
-instead of manual `/plugin install` steps. Enabled today (6, all first-party): 4 LSPs
-(pyright, typescript, gopls, rust-analyzer), code-review, and github. Four more are
+instead of manual `/plugin install` steps. Enabled today (7): 4 first-party LSPs
+(pyright, typescript, gopls, rust-analyzer), code-review, github, and the third-party
+`impeccable@impeccable` (marketplace `pbakaus/impeccable`) for web UI design work — the
+one non-first-party exception, kept because it is in regular use. Four more are
 declared `false` (skill-creator, plugin-dev, pr-review-toolkit, claude-md-management):
 they inject large skill/agent descriptions into every session's listing — plugin-dev's
 7 skill descriptions alone outweigh this repo's whole skill budget — and are only

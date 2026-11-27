@@ -297,8 +297,12 @@ after `make install` — no manual `/plugin install` steps to remember.
 }
 ```
 
-Currently enabled (6, all first-party `@claude-plugins-official`): four language servers
-(`pyright`, `typescript`, `gopls`, `rust-analyzer`), `code-review`, and `github`. Four
+Currently enabled (7): six first-party `@claude-plugins-official` plugins — four language
+servers (`pyright`, `typescript`, `gopls`, `rust-analyzer`), `code-review`, and `github` —
+plus `impeccable@impeccable` (third-party, marketplace `pbakaus/impeccable`) for web UI
+design work. The `ux-reviewer` agent checks rendered pages with Playwright screenshots
+(375 px and 1280 px, light and dark) when the project has the Playwright MCP server
+configured and the caller passes a dev-server URL. Four
 more are declared but disabled (`skill-creator`, `plugin-dev`, `pr-review-toolkit`,
 `claude-md-management`): their skill/agent descriptions load into every session's
 listing budget while being useful only when authoring plugins/skills — flip to `true`

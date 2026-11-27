@@ -4,7 +4,7 @@ description: UX and UI quality reviewer for web projects. Use to verify loading/
 model: sonnet
 effort: medium
 color: magenta
-tools: Read, Glob, Grep, Bash
+tools: Read, Glob, Grep, Bash, mcp__playwright__browser_navigate, mcp__playwright__browser_resize, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot
 maxTurns: 20
 skills:
   - security-audit
@@ -104,6 +104,26 @@ For each interactive component, verify these states exist:
 - [ ] 404 page exists and is helpful
 - [ ] Breadcrumbs or context clues for nested pages
 
+### 7. Check the Rendered Page (screenshots)
+
+The caller starts the dev server and passes its URL. Never start a server yourself.
+When the caller gave a URL and the Playwright tools are available:
+
+1. Create `$TMPDIR/ux-review/<YYYYMMDD-HHMM>/` with Bash.
+2. For each viewport width, 375 px and 1280 px, and each color scheme, light and dark
+   (at least 4 images):
+   - `mcp__playwright__browser_resize` to the width;
+   - `mcp__playwright__browser_navigate` to the URL (use the app's theme switch if it
+     has one, or emulate `prefers-color-scheme`);
+   - `mcp__playwright__browser_take_screenshot` into that directory.
+3. Capture the loading, empty and error states the page has, where they can be reached
+   from the URL (for example a query parameter or an empty data set).
+4. Use `mcp__playwright__browser_snapshot` to check the accessibility tree: headings, labels, focus order.
+5. Base visual findings on the screenshots, not on reading CSS.
+
+If no URL was given or the Playwright MCP server is not configured, say so in the
+Summary and review the code only.
+
 ## Output
 
 ```markdown
@@ -131,6 +151,10 @@ For each interactive component, verify these states exist:
 | Component | Loading | Empty | Error | Success | A11y |
 |-----------|---------|-------|-------|---------|------|
 | [name] | ✅/❌ | ✅/❌ | ✅/❌ | ✅/❌ | ✅/❌ |
+
+### Screenshots
+- [absolute path] — [viewport] [scheme] [state]
+(or: "Not captured: <reason>")
 ```
 
 ## Guidelines
