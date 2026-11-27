@@ -56,7 +56,8 @@ When you identify documentation that needs updating, create precise, actionable 
 When documentation updates are complete, run this command as your **final action**:
 
 ```bash
-~/.claude/hooks/mark-reviewed.sh --docs
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --docs
 ```
+`<repo>` is the absolute path of the repository you reviewed (your Bash cwd may differ from the caller's).
 
-This sets a time-limited marker that allows the pre-commit quality gate to pass for user-facing changes. Without this marker, `git commit` will be blocked when user-facing files are changed without documentation updates.
+This sets a marker, valid until the change set changes, that allows the pre-commit quality gate to pass for user-facing changes. Without this marker, `git commit` will be blocked when user-facing files are changed without documentation updates.

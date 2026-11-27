@@ -52,7 +52,7 @@ For each phase N in the plan:
    - `code-reviewer` (opus) — always; sets `code-reviewed`
    - `security-analyst` (opus) — if the phase touched any of: `hooks/`, `config/settings.json`, `.env*`, files matching `(auth|login|session|token|password|credential|crypto)` per the same regex `pretooluse-bash.sh` Phase B uses
    - `docs-updater` (sonnet) — if the phase touched README, any `SKILL.md`, any `CLAUDE.md`, or other user-facing docs
-4. **Marker check** — confirm every required marker file exists in `~/.claude/review-markers/`. If a required agent failed to set its marker, retry that agent once. If still missing → hard stop.
+4. **Marker check** — confirm every required marker file exists in `$(git rev-parse --git-dir)/claude-review/`. If a required agent failed to set its marker, retry that agent once. If still missing → hard stop.
 5. **Commit** — `git commit -m "<phase-name>: <one-line summary of changes>"`. The 5-gate hook validates markers; if it blocks, that is itself a hard stop (something genuinely failed).
 6. **Journal append** — atomic write (read whole file, modify in memory, write back) with the phase entry.
 
@@ -92,7 +92,7 @@ These are the **only** paths that pause for the user:
 - Same test/verify command fails twice after the systematic-debugging skill
 - Plan parser yields zero phases or unresolvable file references
 - Plan file SHA-256 changed mid-run (see section 1 step 3)
-- Required agent fails to set its marker after one retry, or marker expired (10 min) before commit could land — re-run agent and retry once, then hard stop
+- Required agent fails to set its marker after one retry, or the change set changed after marking (marker no longer matches) — re-run agent and retry once, then hard stop
 - Lockfile collision: another autopilot run holds the plan's lock
 - Journal write fails (filesystem issue)
 - `git status` is dirty at start and there is no recoverable journal
@@ -160,7 +160,7 @@ Atomic, append-only Markdown at `~/.claude/plans/<slug>.autopilot.md`:
 The interactive pause is **not** the safety boundary — these are:
 
 - **Hooks**: `pretooluse-bash.sh` Phase A (dangerous patterns: `rm -rf /`, force push, `curl|sh`, etc.) and Phase B (the 5-gate commit blocker) still run on every Bash call. Autopilot cannot bypass them.
-- **Marker expiry (10 min)**: Markers cannot be pre-stamped and reused. Each phase must actually trigger its review agents.
+- **Markers are tied to the change set**: each marker holds a hash of HEAD plus the uncommitted changes, so it cannot be pre-stamped or reused across phases. Each phase must actually trigger its review agents.
 - **Secret blocker**: `block-secrets-wrapper.sh` blocks any Edit/Write to `.env`, `*.pem`, `*.key`, etc. regardless of caller.
 - **Sandbox network deny**: Only the allowed domains (github.com, npm/PyPI/Go registries, etc.) are reachable. Out-of-scope exfiltration → hard stop.
 - **Per-phase commits**: Bisectable; rollback is `git reset --hard <phase-N-sha>`.

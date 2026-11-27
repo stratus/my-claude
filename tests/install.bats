@@ -91,6 +91,7 @@ unrendered_refs() {
         rules/ecosystem-tools.md rules/definition-of-done.md hooks/end-of-turn.sh
         hooks/block-dangerous-commands.sh hooks/pre-commit-gate.sh statusline_command.py
         rules/git.md agents/python-backend.md agents/react-frontend.md agents/debug-specialist.md
+        hooks/session-start-prune-markers.sh
     )
     for f in "${retired[@]}"; do
         mkdir -p "$(dirname "$TARGET/$f")"

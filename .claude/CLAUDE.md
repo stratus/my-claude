@@ -158,10 +158,11 @@ skills; the slash-dispatch surface stays the only interrupt path.
 - Gate 1: Code review (>20 lines) — marker: `code-reviewed`
 - Gate 2: Security review (sensitive files) — marker: `security-reviewed`
 - Gate 3: Tests pass — marker: `tests-passed`
-- Gate 4: Coverage >= 80% — marker: `coverage-checked` (format: `TIMESTAMP:PERCENTAGE`)
+- Gate 4: Coverage >= 80% — marker: `coverage-checked` (format: `HASH:PERCENT` or `HASH:override`)
 - Gate 5: Docs review (user-facing changes) — marker: `docs-reviewed`
 - Stale CUJ/AD touching changed code also blocks
-- Escape hatch: `mark-reviewed.sh --all`
+- Markers: `<git-dir>/claude-review/<gate>`, content = change hash from `hooks/lib/change-hash.sh` (HEAD + every uncommitted path's content, independent of staging; untracked test artifacts skipped). A gate passes while the hash matches; no timer. The gate checks the cwd's repo and runs git with `core.fsmonitor`, external diff and textconv disabled (it runs outside the sandbox); a commit aimed elsewhere by the first `git … commit`'s `-C <dir>` or a command-leading `cd <dir> &&`/`;` passes only if `<dir>` is inside that repo, and `--git-dir`/`--work-tree`/repeated `-C` are blocked. The gate is a workflow guard, not a boundary: subshells, `GIT_DIR=` assignments, `pushd`, a `cd` that is not the first word (or `cd --`), or a second commit later in the same command are not parsed. Errors fail closed (exit 2). Known limit: content staged, then reverted in the working tree, is not detected (hashing the index would break `git add -p`).
+- Escape hatch: `mark-reviewed.sh --repo <path> --all`
 
 **Trivial-change carve-out**: Gates 3 (tests) and 4 (coverage) are skipped when ALL of: `LINES_CHANGED ≤ 20`, no changed file matches the security pattern, and no changed file matches the user-facing pattern. This mirrors Gate 1's threshold so typo fixes, comment tweaks, and small config nudges commit cleanly without a full test+coverage cycle. Gates 1, 2, and 5 stay active on their own triggers.
 
@@ -241,13 +242,12 @@ deployed file.
 - Must be executable (`chmod +x`)
 - Referenced from `config/settings.json`
 
-Wired events (7):
+Wired events (6):
 - **PreToolUse / Bash** → `pretooluse-bash.sh` (dangerous-pattern scan + 5-gate commit blocker + autopilot bypass + un-piped big-`cat` read-shunt nudge)
 - **PreToolUse / Edit|Write** → `block-secrets-wrapper.sh` (fast secret-path veto)
 - **PreToolUse / Read** → `pretooluse-read-shunt.sh` (Spotify-pattern token saver: blocks an unranged Read of a file over `SHUNT_MIN_LINES` (350) and redirects to a ranged Read or the `/bulk-read` haiku delegation; kill-switch `CLAUDE_READ_SHUNT=0`; binary/media extensions exempt)
 - **PostToolUse / Edit|Write** → `after-edit.sh` (background format-on-save with timeout guard)
 - **Notification** → `notify.sh` (desktop notifications)
-- **SessionStart / startup** → `session-start-prune-markers.sh` (delete review markers >1h old to prevent stale-marker confusion)
 - **UserPromptExpansion / plan|implement|autopilot|polish|audit|egm** → `log-skill-usage.sh` (one-line TSV log to `~/.claude/skill-usage.log` for the long-running workflow skills). Keep this matcher in sync when adding a workflow skill — the log is the only evidence of which skills actually run, and `egm`'s absence from it is why "why doesn't /egm fire?" took an investigation instead of a `grep`.
 - **PreCompact / manual|auto** → `pre-compact-snapshot.sh` (writes a small recovery snapshot to `~/.claude/projects/<slug>/last-pre-compact.md` with branch, HEAD, recent commits, staged files, most recent plan)
 

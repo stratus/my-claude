@@ -15,8 +15,7 @@ READ_HOOK="$BATS_TEST_DIRNAME/../hooks/pretooluse-read-shunt.sh"
 BASH_HOOK="$BATS_TEST_DIRNAME/../hooks/pretooluse-bash.sh"
 
 setup() {
-    export HOME="$BATS_TEST_TMPDIR/home"
-    mkdir -p "$HOME/.claude/review-markers"
+    export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
     unset CLAUDE_READ_SHUNT || true
     unset SHUNT_MIN_LINES || true
     unset CLAUDE_CONFIG_DIR || true

@@ -110,10 +110,11 @@ After writing tests, report:
 
 When all tests pass, run:
 ```bash
-~/.claude/hooks/mark-reviewed.sh --tests
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --tests
 ```
+`<repo>` is the absolute path of the repository you reviewed (your Bash cwd may differ from the caller's).
 
 If coverage was measured:
 ```bash
-~/.claude/hooks/mark-reviewed.sh --coverage <percentage>
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --coverage <percentage>
 ```

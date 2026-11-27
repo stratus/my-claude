@@ -14,7 +14,6 @@ This is the deployed `~/.claude/` configuration — auto-generated from the `my-
 | `commands/` | Slash-command skills (`/plan`, `/implement`, `/polish`, …) |
 | `hooks/` | Event hooks (pre-commit gate, dangerous-command blocker, formatters) |
 | `statusline/statusline.sh` | The 2-line session bar (bash + jq) |
-| `review-markers/` | Runtime — fresh-review markers used by the pre-commit gate |
 | `projects/` | Runtime — per-project auto-memory (local only, never commit) |
 | `plans/` | Runtime — saved implementation plans |
 
@@ -32,7 +31,7 @@ Pre-commit gate enforces 5 conditions on every `git commit`:
 4. Coverage ≥ 80%
 5. Docs review for user-facing changes
 
-Markers expire after 10 minutes. Escape hatch when consciously skipping: `~/.claude/hooks/mark-reviewed.sh --all`.
+Markers live in each repo's `.git/claude-review/` and hold a hash of HEAD plus the uncommitted changes, so a review stays valid until the change set changes. Escape hatch when consciously skipping: `~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --all`.
 
 ## Updating
 

@@ -84,9 +84,9 @@ After each phase, check:
 
 After passing the quality gate, set review markers so the pre-commit gate allows the commit:
 ```bash
-~/.claude/hooks/mark-reviewed.sh --tests
-~/.claude/hooks/mark-reviewed.sh --coverage <percentage>
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --tests --coverage <percentage>
 ```
+`<repo>` is the absolute path of the repository. A marker stays valid until the change set changes, so set it after the last edit.
 
 ### 4. Checkpoint
 After passing the quality gate:

@@ -7,14 +7,14 @@
 #   exit 0: allow    exit 2: block (reason on stderr)
 #   autopilot bypass emits {"hookSpecificOutput":{...,"permissionDecision":"allow"}}
 #
-# The hook reads markers from $HOME/.claude/review-markers and git state from
-# $PWD, so each test gets an isolated HOME and (where needed) a scratch repo.
+# The hook reads markers from <git-dir>/claude-review and git state from $PWD,
+# so each test gets an isolated HOME and (where needed) a scratch repo.
 
 HOOK="$BATS_TEST_DIRNAME/../hooks/pretooluse-bash.sh"
+MARK="$BATS_TEST_DIRNAME/../hooks/mark-reviewed.sh"
 
 setup() {
-    export HOME="$BATS_TEST_TMPDIR/home"
-    mkdir -p "$HOME/.claude/review-markers"
+    export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
     unset CLAUDE_AUTOPILOT CLAUDE_CONFIG_DIR || true
 }
 
@@ -38,8 +38,8 @@ make_repo() {
     git add notes.txt
 }
 
-fresh_marker() {
-    date +%s > "$HOME/.claude/review-markers/$1"
+mark() {
+    bash "$MARK" "$@" >/dev/null
 }
 
 # --- Phase A: dangerous patterns -------------------------------------------
@@ -125,18 +125,14 @@ fresh_marker() {
 
 @test "gate passes >20-line commit with fresh markers" {
     make_repo 30
-    fresh_marker code-reviewed
-    fresh_marker tests-passed
-    echo "$(date +%s):85" > "$HOME/.claude/review-markers/coverage-checked"
+    mark --code --tests --coverage 85
     run run_hook "git commit -m 'reviewed change'"
     [ "$status" -eq 0 ]
 }
 
 @test "gate blocks when coverage below 80" {
     make_repo 30
-    fresh_marker code-reviewed
-    fresh_marker tests-passed
-    echo "$(date +%s):65" > "$HOME/.claude/review-markers/coverage-checked"
+    mark --code --tests --coverage 65
     run run_hook "git commit -m 'low coverage'"
     [ "$status" -eq 2 ]
     [[ "$output" == *"Coverage too low"* ]]

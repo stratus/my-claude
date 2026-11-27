@@ -77,17 +77,6 @@
         ]
       }
     ],
-    "SessionStart": [
-      {
-        "matcher": "startup",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/session-start-prune-markers.sh"
-          }
-        ]
-      }
-    ],
     "UserPromptExpansion": [
       {
         "matcher": "plan|implement|autopilot|polish|audit|egm",
@@ -148,12 +137,7 @@
       "Edit(*)",
       "Write(*)",
       "Bash(~/.claude/hooks/mark-reviewed.sh)",
-      "Bash(~/.claude/hooks/mark-reviewed.sh --security)",
-      "Bash(~/.claude/hooks/mark-reviewed.sh --both)",
-      "Bash(~/.claude/hooks/mark-reviewed.sh --tests)",
-      "Bash(~/.claude/hooks/mark-reviewed.sh --docs)",
-      "Bash(~/.claude/hooks/mark-reviewed.sh --all)",
-      "Bash(~/.claude/hooks/mark-reviewed.sh --coverage *)",
+      "Bash(~/.claude/hooks/mark-reviewed.sh *)",
       "mcp__context7__*",
       "mcp__github__*",
       "Bash(git status)",

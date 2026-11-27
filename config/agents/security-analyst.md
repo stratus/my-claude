@@ -76,9 +76,10 @@ Produce a structured security assessment report with executive summary, detailed
 When your security assessment is complete, run this command as your **final action**:
 
 ```bash
-~/.claude/hooks/mark-reviewed.sh --security
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --security
 ```
+`<repo>` is the absolute path of the repository you reviewed (your Bash cwd may differ from the caller's).
 
-This sets a time-limited marker that allows the pre-commit quality gate to pass. Without this marker, `git commit` will be blocked when security-sensitive files are changed.
+This sets a marker, valid until the change set changes, that allows the pre-commit quality gate to pass. Without this marker, `git commit` will be blocked when security-sensitive files are changed.
 
 **Then update your agent memory** with the project's trust boundaries, auth architecture, recurring vulnerability patterns, and findings status — concise notes the next assessment should already know.

@@ -18,10 +18,11 @@ In plan mode, clarify with AskUserQuestion; request plan approval with ExitPlanM
 Changes >20 lines or touching security/validation: run `code-reviewer`, then
 `security-analyst` (security-sensitive files), then `docs-updater` (user-facing
 changes), then commit. The pre-commit hook enforces 5 blocking gates: code review,
-security review, tests pass, coverage ≥80%, docs review. Markers expire after 10
-minutes. Trivial carve-out: ≤20 lines + non-security + non-user-facing skips the
+security review, tests pass, coverage ≥80%, docs review. Markers live in
+`.git/claude-review/` and hold a hash of HEAD plus the uncommitted changes: valid
+until the change set changes, per repo. Trivial carve-out: ≤20 lines + non-security + non-user-facing skips the
 tests/coverage gates. Escape hatch when consciously skipping:
-`~/.claude/hooks/mark-reviewed.sh --all`.
+`~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --all`.
 
 **Commit proactively** at logical boundaries (phase ends, tests pass, feature whole) —
 the 5-gate blocker is the safety net; a blocked gate means fix it, not ask. Pause to

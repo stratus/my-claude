@@ -270,20 +270,21 @@ When your review is complete and you have reported all findings, run these comma
 
 **Always set the code review marker:**
 ```bash
-~/.claude/hooks/mark-reviewed.sh
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>"
 ```
+`<repo>` is the absolute path of the repository you reviewed (your Bash cwd may differ from the caller's).
 
 **If tests were run and passed (Step 3), also set the tests marker:**
 ```bash
-~/.claude/hooks/mark-reviewed.sh --tests
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --tests
 ```
 
 **If coverage was checked (Step 3) and meets the 80% threshold, also set the coverage marker:**
 ```bash
-~/.claude/hooks/mark-reviewed.sh --coverage <percentage>
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --coverage <percentage>
 ```
 Replace `<percentage>` with the actual integer coverage percentage from Step 3 (e.g., `--coverage 85`).
 
-These markers are time-limited (10 minutes) and allow the pre-commit quality gate to pass. Without them, `git commit` will be blocked.
+Each marker records a hash of HEAD plus the uncommitted change set, so it stays valid until the code changes or a commit lands. Without them, `git commit` is blocked. Set them after the last edit you reviewed.
 
 **Then update your agent memory** with recurring issues, project conventions, and review findings you'd want the next review to already know. Write concise notes about what you found and where — this builds institutional knowledge across conversations.

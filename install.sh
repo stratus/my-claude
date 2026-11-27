@@ -95,6 +95,7 @@ STALE_FILES=(
     "agents/python-backend.md"          # unused stub, deleted
     "agents/react-frontend.md"          # unused stub, deleted
     "agents/debug-specialist.md"        # replaced by the systematic-debugging skill
+    "hooks/session-start-prune-markers.sh" # markers moved into .git; nothing to prune
 )
 for stale in "${STALE_FILES[@]}"; do
     if [ -f "$CLAUDE_DIR/$stale" ] || [ -L "$CLAUDE_DIR/$stale" ]; then

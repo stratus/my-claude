@@ -14,7 +14,7 @@ jobs:
       - name: Shellcheck hooks, scripts, statusline, installer
         run: |
           shellcheck --version
-          shellcheck -S error hooks/*.sh scripts/*.sh config/statusline/*.sh install.sh
+          shellcheck -S error hooks/*.sh hooks/lib/*.sh scripts/*.sh config/statusline/*.sh install.sh
 
   config-checks:
     name: Config consistency

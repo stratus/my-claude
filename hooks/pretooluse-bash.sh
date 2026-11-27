@@ -29,6 +29,8 @@ set -euo pipefail
 
 # Config dir resolved at runtime so a copy under another CLAUDE_CONFIG_DIR works.
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+# Resolved before anything changes directory, so a relative invocation works.
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # -----------------------------------------------------------------------------
 # Shared parse — done once for both phases.
@@ -38,6 +40,22 @@ COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
 if [[ -z "$COMMAND" ]]; then
     exit 0
+fi
+
+# Commit detection. git global options may sit between `git` and `commit`
+# (`git -C "dir with space" commit`, `git -c k=v commit`, `git --no-pager
+# commit`); missing any of them would skip the gate entirely.
+GIT_ARG="(\"[^\"]*\"|'[^']*'|[^[:space:]\"';&|]+)"
+GIT_GLOBAL_OPTS="(([[:space:]]+-[Cc][[:space:]]+${GIT_ARG})|([[:space:]]+--[A-Za-z-]+((=|[[:space:]]+)${GIT_ARG})?)|([[:space:]]+-[pP]))*"
+RE_COMMIT="(^|[^A-Za-z0-9_.-])git(${GIT_GLOBAL_OPTS})[[:space:]]+commit([[:space:]]|$)"
+RE_PRIMARY_COMMIT="^[[:space:]]*(sudo[[:space:]]+)?git${GIT_GLOBAL_OPTS}[[:space:]]+commit([[:space:]]|$)"
+
+# Does the command contain a git commit anywhere (gate trigger for Phase B)?
+IS_GIT_COMMIT=false
+GIT_COMMIT_OPTS=""
+if [[ "$COMMAND" =~ $RE_COMMIT ]]; then
+    IS_GIT_COMMIT=true
+    GIT_COMMIT_OPTS="${BASH_REMATCH[2]}"
 fi
 
 # -----------------------------------------------------------------------------
@@ -93,7 +111,8 @@ fi
 # kept tight so it only triggers on actual secret-shaped strings — false
 # positives just mean we pay Phase A's ~10-30ms, which is harmless.
 # -----------------------------------------------------------------------------
-if ! echo "$COMMAND" | grep -qiE '(\.env([^a-zA-Z0-9]|$)|\.pem([^a-zA-Z0-9]|$)|\.key([^a-zA-Z0-9]|$)|secrets?[^a-zA-Z0-9]|credential|token|password|\.ssh[/[:space:]]|id_rsa|id_ed25519)'; then
+if [[ "$IS_GIT_COMMIT" == "false" ]] \
+   && ! echo "$COMMAND" | grep -qiE '(\.env([^a-zA-Z0-9]|$)|\.pem([^a-zA-Z0-9]|$)|\.key([^a-zA-Z0-9]|$)|secrets?[^a-zA-Z0-9]|credential|token|password|\.ssh[/[:space:]]|id_rsa|id_ed25519)'; then
     if echo "$COMMAND" | grep -qE '^[[:space:]]*(ls|cat|echo|pwd|head|tail|grep|find|wc|which|diff|stat|du|cd|tree|file|env|whoami|date|hostname|uptime|uname|printenv|true|false)([[:space:]]|$)'; then
         exit 0
     fi
@@ -104,14 +123,8 @@ fi
 
 # Is the command "primarily" a `git commit` (carve-out test for Phase A)?
 PRIMARY_GIT_COMMIT=false
-if echo "$COMMAND" | grep -qE '^[[:space:]]*(sudo[[:space:]]+)?git[[:space:]]+commit([[:space:]]|$)'; then
+if [[ "$COMMAND" =~ $RE_PRIMARY_COMMIT ]]; then
     PRIMARY_GIT_COMMIT=true
-fi
-
-# Does the command contain `git commit` anywhere (gate trigger for Phase B)?
-IS_GIT_COMMIT=false
-if echo "$COMMAND" | grep -qE '\bgit\s+commit\b'; then
-    IS_GIT_COMMIT=true
 fi
 
 # Autopilot bypass eligibility — set when CLAUDE_AUTOPILOT=1 and the command
@@ -218,6 +231,50 @@ if [[ "$IS_GIT_COMMIT" == "false" ]]; then
     exit 0
 fi
 
+# From here on the command is a commit: any unexpected error blocks it rather
+# than letting it through (a non-2 exit is a non-blocking error to Claude Code).
+set -E
+trap 'echo "🚧 Pre-commit gate error on line $LINENO — blocking the commit (fail closed)" >&2; exit 2' ERR
+
+# Never let the gate run repo-configured programs: a .git/config written by the
+# model could otherwise execute (fsmonitor, external diff, textconv) in this
+# hook, which runs outside the Bash sandbox.
+git() { command git -c core.fsmonitor=false -c core.untrackedCache=false "$@"; }
+
+# The gate checks the repo of the hook's cwd. A commit aimed at another
+# directory (`git -C <dir> commit`, or a leading `cd <dir> &&`) passes only if
+# <dir> is inside that same repo; otherwise it is blocked with instructions to
+# commit from the target repo, so the gate never runs git in a directory named
+# by the command text.
+TARGET_DIR=""
+case "$GIT_COMMIT_OPTS" in
+    *--git-dir*|*--work-tree*|*-C*-C*)
+        echo "🚧 Pre-commit gate: run a plain \`git commit\` from inside the repo (no --git-dir," >&2
+        echo "   --work-tree or repeated -C), so the gate checks the right repo." >&2
+        exit 2 ;;
+esac
+RE_OPT_C="-C[[:space:]]+${GIT_ARG}"
+RE_CD="^[[:space:]]*cd[[:space:]]+${GIT_ARG}[[:space:]]*(&&|;)"
+if [[ "$GIT_COMMIT_OPTS" =~ $RE_OPT_C ]]; then
+    TARGET_DIR="${BASH_REMATCH[1]}"
+elif [[ "$COMMAND" =~ $RE_CD ]]; then
+    TARGET_DIR="${BASH_REMATCH[1]}"
+fi
+if [[ -n "$TARGET_DIR" ]]; then
+    TARGET_DIR="${TARGET_DIR#[\"\']}"; TARGET_DIR="${TARGET_DIR%[\"\']}"
+    case "$TARGET_DIR" in "~"|"~/"*) TARGET_DIR="$HOME${TARGET_DIR#\~}" ;; esac
+    HERE_TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    HERE_REAL="$([[ -n "$HERE_TOP" ]] && cd "$HERE_TOP" 2>/dev/null && pwd -P || true)"
+    TARGET_REAL="$(cd "$TARGET_DIR" 2>/dev/null && pwd -P || true)"
+    if [[ -z "$HERE_REAL" || -z "$TARGET_REAL" ]] \
+       || [[ "$TARGET_REAL" != "$HERE_REAL" && "$TARGET_REAL" != "$HERE_REAL"/* ]]; then
+        echo "🚧 Pre-commit gate: this commit targets $TARGET_DIR, outside the current repo." >&2
+        echo "   → cd to that repo first (as its own command), then run git commit there," >&2
+        echo "     so the gate checks that repo's review markers." >&2
+        exit 2
+    fi
+fi
+
 # Don't gate --amend (rewriting an already-gated commit).
 if echo "$COMMAND" | grep -qE '\-\-amend'; then
     exit 0
@@ -225,7 +282,7 @@ fi
 
 # --allow-empty only bypasses when the commit is genuinely empty.
 if echo "$COMMAND" | grep -qE '\-\-allow-empty'; then
-    STAGED_LINES=$(git diff --cached --numstat 2>/dev/null | awk '{s+=$1+$2} END {print s+0}')
+    STAGED_LINES=$(git diff --cached --no-ext-diff --no-textconv --numstat 2>/dev/null | awk '{s+=$1+$2} END {print s+0}')
     if [[ "$STAGED_LINES" -eq 0 ]]; then
         exit 0
     fi
@@ -235,12 +292,26 @@ fi
 if ! git rev-parse --is-inside-work-tree &>/dev/null; then
     exit 0
 fi
+REPO="$(git rev-parse --show-toplevel)"
+cd "$REPO"
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-MARKER_DIR="$CLAUDE_DIR/review-markers"
-MARKER_TTL=600  # 10 minutes in seconds
+# shellcheck source=lib/change-hash.sh
+CHANGE_HASH_LIB="$HOOK_DIR/lib/change-hash.sh"
+if [[ ! -r "$CHANGE_HASH_LIB" ]]; then
+    echo "🚧 Pre-commit gate: $CHANGE_HASH_LIB is missing — blocking (reinstall with make install)" >&2
+    exit 2
+fi
+# shellcheck source=lib/change-hash.sh
+. "$CHANGE_HASH_LIB"
+MARKER_DIR="$(change_hash_marker_dir "$REPO")"
+case "$CLAUDE_DIR" in
+    "$HOME"/*) MARK_BIN="~/${CLAUDE_DIR#"$HOME"/}/hooks/mark-reviewed.sh" ;;
+    *)         MARK_BIN="$CLAUDE_DIR/hooks/mark-reviewed.sh" ;;
+esac
+MARK="$MARK_BIN --repo \"$REPO\""
 
 SECURITY_PATTERNS='(auth|login|session|token|password|credential|crypto|encrypt|decrypt|hash|permission|role|access|middleware|security|cors|csrf|sanitiz|validat|secret|oauth|jwt|cookie|firewall)'
 USER_FACING_PATTERNS='\.(tsx?|jsx?|vue|svelte|html)$|route|endpoint|controller|handler|/pages/|/views/|/components/'
@@ -255,13 +326,17 @@ else
     DIFF_REF="--cached"
 fi
 
-LINES_CHANGED=$(git diff "$DIFF_REF" --numstat 2>/dev/null | awk '{s+=$1+$2} END {print s+0}')
+LINES_CHANGED=$(git diff "$DIFF_REF" --no-ext-diff --no-textconv --numstat 2>/dev/null | awk '{s+=$1+$2} END {print s+0}')
 
 if [[ "$LINES_CHANGED" -eq 0 ]]; then
     exit 0
 fi
 
-CHANGED_FILES=$(git diff "$DIFF_REF" --name-only 2>/dev/null || true)
+# Hash of HEAD + the whole uncommitted change set; a marker passes only while
+# it still holds this value (see lib/change-hash.sh).
+CURRENT_HASH="$(change_hash "$REPO")"
+
+CHANGED_FILES=$(git diff "$DIFF_REF" --no-ext-diff --no-textconv --name-only 2>/dev/null || true)
 SECURITY_FILES=$(echo "$CHANGED_FILES" | grep -iE "$SECURITY_PATTERNS" || true)
 USER_FACING=$(echo "$CHANGED_FILES" | grep -iE "$USER_FACING_PATTERNS" || true)
 DOC_CHANGES=$(echo "$CHANGED_FILES" | grep -iE "$DOC_PATTERNS" || true)
@@ -277,27 +352,10 @@ parse_date_to_epoch() {
     date -d "$date_str" "+%s" 2>/dev/null || echo "0"
 }
 
-# Plain-timestamp marker freshness check. Do NOT use for coverage-checked
-# (which has format TIMESTAMP:PERCENTAGE — parsed inline in Gate 4).
-marker_is_fresh() {
-    local marker_file="$1"
-
-    if [[ ! -f "$marker_file" ]]; then
-        return 1
-    fi
-
-    local marker_time
-    marker_time=$(cat "$marker_file" 2>/dev/null || echo "0")
-    local current_time
-    current_time=$(date +%s)
-    local age=$((current_time - marker_time))
-
-    if [[ $age -lt $MARKER_TTL ]]; then
-        return 0
-    else
-        rm -f "$marker_file" 2>/dev/null || true
-        return 1
-    fi
+# A marker matches when it records the current change hash. Not for
+# coverage-checked (format HASH:PERCENT — parsed inline in Gate 4).
+marker_matches() {
+    [[ -f "$1" ]] && [[ "$(cat "$1" 2>/dev/null)" == "$CURRENT_HASH" ]]
 }
 
 # ---------------------------------------------------------------------------
@@ -319,29 +377,29 @@ fi
 
 # Gate 1: Large changes require code review
 if [[ "$LINES_CHANGED" -gt 20 ]]; then
-    if ! marker_is_fresh "$MARKER_DIR/code-reviewed"; then
+    if ! marker_matches "$MARKER_DIR/code-reviewed"; then
         BLOCKING_ISSUES="${BLOCKING_ISSUES}📋 Code review required (${LINES_CHANGED} lines changed, threshold: 20)\n"
         BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run the code-reviewer agent to review changes\n"
-        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Then run: ~/.claude/hooks/mark-reviewed.sh\n\n"
+        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Then run: $MARK\n\n"
     fi
 fi
 
 # Gate 2: Security-sensitive files require security review
 if [[ -n "$SECURITY_FILES" ]]; then
-    if ! marker_is_fresh "$MARKER_DIR/security-reviewed"; then
+    if ! marker_matches "$MARKER_DIR/security-reviewed"; then
         BLOCKING_ISSUES="${BLOCKING_ISSUES}🔒 Security review required for sensitive files:\n"
         while IFS= read -r f; do
             [[ -n "$f" ]] && BLOCKING_ISSUES="${BLOCKING_ISSUES}   - $f\n"
         done <<< "$SECURITY_FILES"
         BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run the security-analyst agent or /security-audit\n"
-        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Then run: ~/.claude/hooks/mark-reviewed.sh --security\n\n"
+        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Then run: $MARK --security\n\n"
     fi
 fi
 
 # Gate 3: Tests must pass (skipped for trivial changes)
-if [[ "$TRIVIAL_CHANGE" == "false" ]] && ! marker_is_fresh "$MARKER_DIR/tests-passed"; then
+if [[ "$TRIVIAL_CHANGE" == "false" ]] && ! marker_matches "$MARKER_DIR/tests-passed"; then
     BLOCKING_ISSUES="${BLOCKING_ISSUES}🧪 Tests must pass before commit\n"
-    BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run tests for your project, then: ~/.claude/hooks/mark-reviewed.sh --tests\n"
+    BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run tests for your project, then: $MARK --tests\n"
     BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Or run the code-reviewer agent (it sets this marker automatically)\n\n"
 fi
 
@@ -349,30 +407,28 @@ fi
 if [[ "$TRIVIAL_CHANGE" == "false" ]]; then
     COVERAGE_MARKER="$MARKER_DIR/coverage-checked"
     if [[ -f "$COVERAGE_MARKER" ]]; then
-        COVERAGE_CONTENT=$(cat "$COVERAGE_MARKER" 2>/dev/null || echo "0:0")
-        COVERAGE_TIME="${COVERAGE_CONTENT%%:*}"
-        COVERAGE_PCT="${COVERAGE_CONTENT##*:}"
-        COVERAGE_AGE=$(( $(date +%s) - COVERAGE_TIME ))
-        if [[ $COVERAGE_AGE -ge $MARKER_TTL ]]; then
-            rm -f "$COVERAGE_MARKER" 2>/dev/null || true
-            BLOCKING_ISSUES="${BLOCKING_ISSUES}📊 Coverage check expired — re-run tests with coverage\n"
-            BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Then: ~/.claude/hooks/mark-reviewed.sh --coverage <pct>\n\n"
-        elif [[ "$COVERAGE_PCT" -lt 80 ]]; then
+        COVERAGE_CONTENT=$(cat "$COVERAGE_MARKER" 2>/dev/null || echo ":")
+        COVERAGE_HASH="${COVERAGE_CONTENT%%:*}"
+        COVERAGE_PCT="${COVERAGE_CONTENT#*:}"
+        if [[ "$COVERAGE_HASH" != "$CURRENT_HASH" ]]; then
+            BLOCKING_ISSUES="${BLOCKING_ISSUES}📊 Coverage was measured for a different change set — re-run tests with coverage\n"
+            BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Then: $MARK --coverage <pct>\n\n"
+        elif [[ "$COVERAGE_PCT" != "override" ]] && { [[ ! "$COVERAGE_PCT" =~ ^[0-9]+$ ]] || [[ $((10#$COVERAGE_PCT)) -lt 80 ]]; }; then
             BLOCKING_ISSUES="${BLOCKING_ISSUES}📊 Coverage too low: ${COVERAGE_PCT}% (minimum: 80%)\n"
-            BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Increase test coverage, then: ~/.claude/hooks/mark-reviewed.sh --coverage <pct>\n\n"
+            BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Increase test coverage, then: $MARK --coverage <pct>\n\n"
         fi
     else
         BLOCKING_ISSUES="${BLOCKING_ISSUES}📊 Coverage check required before commit\n"
-        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run tests with coverage, then: ~/.claude/hooks/mark-reviewed.sh --coverage <pct>\n"
+        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run tests with coverage, then: $MARK --coverage <pct>\n"
         BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Or run the code-reviewer agent (it sets this marker automatically)\n\n"
     fi
 fi
 
 # Gate 5: User-facing changes require docs review
 if [[ -n "$USER_FACING" && -z "$DOC_CHANGES" ]]; then
-    if ! marker_is_fresh "$MARKER_DIR/docs-reviewed"; then
+    if ! marker_matches "$MARKER_DIR/docs-reviewed"; then
         BLOCKING_ISSUES="${BLOCKING_ISSUES}📝 Documentation review required for user-facing changes\n"
-        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run the docs-updater agent, then: ~/.claude/hooks/mark-reviewed.sh --docs\n"
+        BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Run the docs-updater agent, then: $MARK --docs\n"
         BLOCKING_ISSUES="${BLOCKING_ISSUES}   → Changed user-facing files:\n"
         while IFS= read -r f; do
             [[ -n "$f" ]] && BLOCKING_ISSUES="${BLOCKING_ISSUES}     - $f\n"

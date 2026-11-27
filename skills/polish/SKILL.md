@@ -120,8 +120,9 @@ Fix any issues found. If a step is unclear or broken, rewrite it.
 After all fixes are applied and verified:
 
 ```bash
-~/.claude/hooks/mark-reviewed.sh --all
+~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --all
 ```
+`<repo>` is the absolute path of the repository being polished.
 
 This clears all pre-commit gates so the polished code can be committed.
 

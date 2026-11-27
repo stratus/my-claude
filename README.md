@@ -176,7 +176,7 @@ The **pre-commit gate** runs on every `git commit` and blocks until 5 conditions
 4. Coverage ≥ 80%
 5. Docs review for user-facing changes
 
-Markers expire after 10 minutes. Escape hatch: `~/.claude/hooks/mark-reviewed.sh --all`.
+Markers live in each repo's `.git/claude-review/` and hold a hash of HEAD plus every uncommitted change (staged or not; test artifacts like `coverage.xml` excluded). A review stays valid until the change set changes or a commit lands, and never satisfies another repo. Escape hatch: `~/.claude/hooks/mark-reviewed.sh --repo "<repo>" --all`.
 
 ## Agents
 
@@ -248,7 +248,6 @@ Scripts in `hooks/` deploy to `~/.claude/hooks/` (made executable on install) an
 | `pretooluse-read-shunt.sh` | PreToolUse (Read) | Blocks unranged reads of files over 350 lines; redirects to a ranged read or `/bulk-read` delegation (`SHUNT_MIN_LINES` tunes, `CLAUDE_READ_SHUNT=0` disables) |
 | `after-edit.sh` | PostToolUse (Edit/Write) | Runs formatters/linters (gofmt, prettier, ruff, etc.) |
 | `notify.sh` | Notification | macOS / Linux / WSL desktop notifications |
-| `session-start-prune-markers.sh` | SessionStart (startup) | Deletes review markers older than 1h to prevent stale-marker confusion |
 | `log-skill-usage.sh` | UserPromptExpansion | One-line TSV log for the long-running workflow skills |
 | `pre-compact-snapshot.sh` | PreCompact (manual/auto) | Snapshots branch, HEAD, staged files, and latest plan before compaction |
 | `mark-reviewed.sh` | Manual | Sets review markers (called by agents and as escape hatch) |
