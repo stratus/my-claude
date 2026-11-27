@@ -5,8 +5,6 @@ model: opus
 argument-hint: "[--phase N] [plan slug or feature description]"
 ---
 
-<!-- ultrathink: keyword trigger required because alwaysThinkingEnabled=false in settings.json -->
-
 # Implementation Skill
 
 Execute a planned feature with quality gates at each step.

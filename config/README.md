@@ -9,8 +9,8 @@ This is the deployed `~/.claude/` configuration — auto-generated from the `my-
 | `CLAUDE.md` | Top-level instructions loaded into every session — short, points at `rules/` |
 | `PERMISSIONS-GUIDE.md` | Sandbox, permission allow/deny semantics |
 | `settings.json` | Hooks, permissions, sandbox config |
-| `rules/` | Rule files — always-loaded unless scoped with `paths:` frontmatter (testing, security, git, languages, etc.) |
-| `agents/` | 12 specialized sub-agents |
+| `rules/` | Rule files — always-loaded unless scoped with `paths:` frontmatter (testing, security, languages, etc.) |
+| `agents/` | 9 specialized sub-agents |
 | `commands/` | Slash-command skills (`/plan`, `/implement`, `/polish`, …) |
 | `hooks/` | Event hooks (pre-commit gate, dangerous-command blocker, formatters) |
 | `statusline/statusline.sh` | The 2-line session bar (bash + jq) |

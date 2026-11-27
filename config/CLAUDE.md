@@ -1,6 +1,6 @@
 # Global Development Standards
 
-Standards for ALL projects unless overridden by project-specific `.claude/CLAUDE.md`.
+Standards for all projects unless overridden by project-specific `.claude/CLAUDE.md`.
 Detailed rules auto-load from `~/.claude/rules/`.
 
 ## Asking the User Questions
@@ -27,7 +27,7 @@ tests/coverage gates. Escape hatch when consciously skipping:
 the 5-gate blocker is the safety net; a blocked gate means fix it, not ask. Pause to
 confirm only for: sensitive infrastructure (CI/CD, deploy, auth/crypto, secrets, prod
 IaC), mid-experiment states, "let me review first" sessions, possibly-pushed amends, or
-diffs big enough to want splitting. Messages: `/commit-messages` skill or `rules/git.md`.
+diffs big enough to want splitting. Messages: `/commit-messages` skill or the Git section below.
 
 **Permissions**: `defaultMode: auto` — a classifier auto-approves routine actions per
 the `autoMode.*` prose rules; hard floors stay in `permissions.deny` (secret reads) and
@@ -66,6 +66,14 @@ project lacking `.claude/CLAUDE.md`, ask to create one; `/plan` covers user stor
 acceptance criteria, and CUJ/AD checks (see `rules/cujs-and-ads.md`). Before declaring
 work complete, `/polish` walks the Definition of Done.
 
+## Git
+
+Commits: ≤50-char imperative summary, then bullets for what changed, why, and breaking
+changes or issues; present tense, atomic, frequent, tested. `main` stays deployable;
+short-lived `feature/`, `fix/`, `docs/` branches, deleted after merge. Never commit
+secrets, build artifacts, dependencies, IDE/OS files or large binaries. PRs: <400 lines,
+self-reviewed, issues linked, docs updated, CI green.
+
 ## Memory & Learning
 
 Persistent auto memory at `~/.claude/projects/*/memory/`. Write memories proactively
@@ -75,8 +83,7 @@ detail. Never store secrets, session-specific context, or info already in docs.
 
 ## Project Overrides
 
-- `./.claude/CLAUDE.md` — project-specific guidelines
-- `./CLAUDE.local.md` — personal preferences (gitignored)
+`./.claude/CLAUDE.md` (project guidelines) and `./CLAUDE.local.md` (personal, gitignored).
 
 ## Shell Execution Gotchas
 

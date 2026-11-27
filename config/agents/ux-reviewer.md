@@ -2,6 +2,7 @@
 name: ux-reviewer
 description: UX and UI quality reviewer for web projects. Use to verify loading/empty/error states, accessibility, responsive design, and overall user experience quality. Catches the "it works but feels rough" problems.
 model: sonnet
+effort: medium
 color: magenta
 tools: Read, Glob, Grep, Bash
 maxTurns: 20

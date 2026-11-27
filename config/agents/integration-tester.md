@@ -2,6 +2,7 @@
 name: integration-tester
 description: Integration and E2E test specialist. Use when unit tests aren't enough — writes tests that verify complete user flows, API contracts, and cross-component interactions. Goes beyond unit coverage to prove the system actually works.
 model: sonnet
+effort: medium
 color: yellow
 tools: Read, Write, Edit, Glob, Grep, Bash
 maxTurns: 25

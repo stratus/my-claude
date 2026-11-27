@@ -2,6 +2,7 @@
 name: ansible-engineer
 description: Ansible specialist. Use when working on playbooks, roles, collections, inventories, ansible.cfg, requirements.yml, galaxy.yml, or molecule scenarios. Knows ansible-lint production profile, FQCN, vault, and molecule testing.
 model: sonnet
+effort: medium
 color: blue
 tools: Read, Write, Edit, Glob, Grep, Bash
 maxTurns: 25

@@ -11,8 +11,6 @@ argument-hint: "[plan slug, or omit to use most recent plan]"
 disable-model-invocation: true
 ---
 
-<!-- ultrathink: keyword trigger required because alwaysThinkingEnabled=false in settings.json -->
-
 # Autopilot Skill
 
 Run an approved plan from end to end without per-phase confirmation. Stops only on real safety failures, never on routine ambiguity.
@@ -49,11 +47,11 @@ Run an approved plan from end to end without per-phase confirmation. Stops only 
 For each phase N in the plan:
 
 1. **Execute** — invoke `/implement --phase N <slug>` so the existing implement skill writes the code, runs tests, and sets the `tests-passed` and `coverage-checked` markers. Autopilot does not duplicate this logic.
-2. **Verify** — run the phase's verify clause (test command, curl, file check, etc.). On failure, dispatch `debug-specialist` (opus). Retry the verify up to 2 times total. If still failing → **hard stop**, write the journal entry, exit non-zero.
+2. **Verify** — run the phase's verify clause (test command, curl, file check, etc.). On failure, find the root cause with the `systematic-debugging` skill before changing code. Retry the verify up to 2 times total. If still failing → **hard stop**, write the journal entry, exit non-zero.
 3. **Review agents** (parallel where safe):
    - `code-reviewer` (opus) — always; sets `code-reviewed`
    - `security-analyst` (opus) — if the phase touched any of: `hooks/`, `config/settings.json`, `.env*`, files matching `(auth|login|session|token|password|credential|crypto)` per the same regex `pretooluse-bash.sh` Phase B uses
-   - `docs-updater` (haiku) — if the phase touched README, any `SKILL.md`, any `CLAUDE.md`, or other user-facing docs
+   - `docs-updater` (sonnet) — if the phase touched README, any `SKILL.md`, any `CLAUDE.md`, or other user-facing docs
 4. **Marker check** — confirm every required marker file exists in `~/.claude/review-markers/`. If a required agent failed to set its marker, retry that agent once. If still missing → hard stop.
 5. **Commit** — `git commit -m "<phase-name>: <one-line summary of changes>"`. The 5-gate hook validates markers; if it blocks, that is itself a hard stop (something genuinely failed).
 6. **Journal append** — atomic write (read whole file, modify in memory, write back) with the phase entry.
@@ -91,7 +89,7 @@ If the user fixes the underlying issue and re-invokes `/autopilot <slug>`:
 These are the **only** paths that pause for the user:
 
 - Bash exit code 2 from any PreToolUse hook (Phase A dangerous-command, Phase B 5-gate, secrets blocker, sandbox network deny). **Phase B exit 2 means "your phase didn't actually pass review"** — that is the intended hard stop, not a UX gap.
-- Same test/verify command fails twice consecutively after `debug-specialist`
+- Same test/verify command fails twice after the systematic-debugging skill
 - Plan parser yields zero phases or unresolvable file references
 - Plan file SHA-256 changed mid-run (see section 1 step 3)
 - Required agent fails to set its marker after one retry, or marker expired (10 min) before commit could land — re-run agent and retry once, then hard stop

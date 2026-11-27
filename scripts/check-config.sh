@@ -147,7 +147,8 @@ done
 # Threshold: 2000 chars = 1% of a 200k context. We deploy with
 # skillListingBudgetFraction=0.02, so this leaves ~2x headroom and keeps the
 # config safe even on a 200k model. Skills marked "off" in skillOverrides or
-# carrying disable-model-invocation:true cost nothing and are excluded.
+# carrying disable-model-invocation:true cost nothing and are excluded;
+# "name-only" skills are counted by name alone.
 # ---------------------------------------------------------------------------
 BUDGET_FAILS=$FAILURES
 SKILL_BUDGET_MAX=2000
@@ -185,6 +186,8 @@ for path in sorted(glob.glob("skills/*/SKILL.md")):
     desc = re.search(r"^description:\s*(.*)$", fm, re.M)
     name = name.group(1).strip() if name else slug
     desc = desc.group(1).strip().strip("\"'") if desc else ""
+    if overrides.get(slug) == "name-only":
+        desc = ""
     total += len(name) + len(desc)
     counted.append((slug, len(desc)))
 

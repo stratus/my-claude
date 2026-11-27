@@ -91,6 +91,10 @@ STALE_FILES=(
     "hooks/block-dangerous-commands.sh" # merged into pretooluse-bash.sh
     "hooks/pre-commit-gate.sh"          # merged into pretooluse-bash.sh
     "statusline_command.py"             # old Python statusline entry point
+    "rules/git.md"                      # merged into CLAUDE.md
+    "agents/python-backend.md"          # unused stub, deleted
+    "agents/react-frontend.md"          # unused stub, deleted
+    "agents/debug-specialist.md"        # replaced by the systematic-debugging skill
 )
 for stale in "${STALE_FILES[@]}"; do
     if [ -f "$CLAUDE_DIR/$stale" ] || [ -L "$CLAUDE_DIR/$stale" ]; then

@@ -146,13 +146,13 @@ Goldfish and autopilot handoffs — is `AskUserQuestion`, then emit the literal 
 `/egm <slug>` (or `/autopilot <slug>`) and stop. Skills never transitively invoke other
 skills; the slash-dispatch surface stays the only interrupt path.
 
-### Agents (12 total)
-- Markdown files in `config/agents/` with frontmatter: `model`, `tools`, `maxTurns`, `color`
-- code-reviewer, security-analyst, and debug-specialist carry `memory: local` — persistent per-project agent memory under `.claude/agent-memory-local/<name>/`, never committed
+### Agents (9 total)
+- Markdown files in `config/agents/` with frontmatter: `model`, `effort`, `tools`, `maxTurns`, `color`
+- code-reviewer and security-analyst carry `memory: local` — persistent per-project agent memory under `.claude/agent-memory-local/<name>/`, never committed
 - Core workflow: code-reviewer → security-analyst → docs-updater
 - Quality specialists: integration-tester, cuj-verifier, architect-reviewer (sonnet), reliability-engineer (sonnet), ux-reviewer
-- **Model tiers** (deliberate): fable = `/plan` + `/egm` skills only (design ceiling); opus = code-reviewer, debug-specialist, security-analyst, `/implement`, `/polish`, `/autopilot` (correctness/security ceiling); sonnet = checklist-walking reviewers and stack specialists; haiku = mechanical skills, docs-updater, and `/bulk-read` delegation. Don't upgrade an agent's model without a quality regression to point at.
-- Stack specialists: react-frontend, python-backend, ansible-engineer, debug-specialist
+- **Model tiers** (deliberate): fable = `/plan` + `/egm` skills only (design ceiling); opus = code-reviewer, security-analyst, `/implement`, `/polish`, `/autopilot` (correctness/security ceiling); sonnet = checklist-walking reviewers, docs-updater and stack specialists; haiku = mechanical skills and `/bulk-read` delegation. Effort: `high` for opus agents, `medium` for the rest. Don't upgrade an agent's model without a quality regression to point at.
+- Stack specialists: ansible-engineer. Root-cause debugging is the `systematic-debugging` skill, not an agent.
 
 ### Pre-Commit Gate (5 blocking gates)
 - Gate 1: Code review (>20 lines) — marker: `code-reviewed`

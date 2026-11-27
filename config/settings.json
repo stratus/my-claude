@@ -294,8 +294,15 @@
   "enableAllProjectMcpServers": true,
   "skillListingBudgetFraction": 0.02,
   "skillOverrides": {
-    "pr": "off",
-    "ansible-audit": "off"
+    "ad": "name-only",
+    "ansible-audit": "name-only",
+    "bulk-read": "name-only",
+    "commit-messages": "name-only",
+    "cuj": "name-only",
+    "learnings": "name-only",
+    "pr": "name-only",
+    "remember": "name-only",
+    "security-audit": "name-only"
   },
   "extraKnownMarketplaces": {
     "claude-plugins-community": {

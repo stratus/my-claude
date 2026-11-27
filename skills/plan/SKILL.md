@@ -5,8 +5,6 @@ model: fable
 argument-hint: "[feature or task description]"
 ---
 
-<!-- ultrathink: keyword trigger required because alwaysThinkingEnabled=false in settings.json -->
-
 # Planning Skill
 
 Create a structured implementation plan before writing any code.
@@ -88,7 +86,7 @@ Weak verify clauses ("make it work") are a smell — replace them with concrete 
 
 ### 3b. Reliability Pass
 
-Before finalizing the plan, dispatch the `reliability-engineer` agent (opus, read-only)
+Before finalizing the plan, dispatch the `reliability-engineer` agent (sonnet, read-only)
 against the draft. It applies an SRE lens — Google SRE Book / Workbook + Nygard's
 *Release It!* — and surfaces:
 

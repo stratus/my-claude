@@ -7,7 +7,7 @@ Personal Claude Code configuration repository. Deploys global standards, agents,
 This repo is the source of truth for a Claude Code setup that emphasizes:
 
 - **Quality ratchets** — pre-commit gate with 5 blocking checks (review, security, tests, coverage, docs)
-- **Specialized agents** — 12 sub-agents for code review, security, debugging, integration testing, architecture, reliability, UX, and stack work (React, Python, Ansible)
+- **Specialized agents** — 9 sub-agents for code review, security, integration testing, architecture, reliability, UX, and stack work (Ansible)
 - **Workflow skills** — `/plan` → `/implement` → `/polish` covers most of a feature lifecycle
 - **Auto-loaded rules** — modular guidance under `~/.claude/rules/` instead of one monolithic CLAUDE.md
 - **Reusable templates** — Next.js, React Native, Go CLI, plus CUJ/ADR/MCP scaffolds
@@ -138,7 +138,7 @@ my-claude/
 │   ├── PERMISSIONS-GUIDE.md      # Permissions and sandbox notes
 │   ├── settings.json             # Hooks, permissions, sandbox config
 │   ├── rules/*.md                # Auto-loaded rule files
-│   ├── agents/*.md               # 12 sub-agent definitions
+│   ├── agents/*.md               # 9 sub-agent definitions
 │   └── statusline/statusline.sh  # The 2-line session bar
 ├── skills/<name>/SKILL.md        # 15 slash-command skills → ~/.claude/commands/
 ├── hooks/*.sh                    # Event hooks → ~/.claude/hooks/ (chmod +x)
@@ -180,21 +180,18 @@ Markers expire after 10 minutes. Escape hatch: `~/.claude/hooks/mark-reviewed.sh
 
 ## Agents
 
-Markdown definitions in `config/agents/` deploy to `~/.claude/agents/`.
+Markdown definitions in `config/agents/` deploy to `~/.claude/agents/`. Each sets `model` and `effort` (opus agents `high`, the rest `medium`). Root-cause debugging uses the `systematic-debugging` skill rather than an agent.
 
 | Agent | Model | Purpose |
 |-------|-------|---------|
 | `code-reviewer` | opus | Security, quality, tests, best practices — mandatory after >20 lines |
 | `security-analyst` | opus | Threat modeling, auth flow review, infrastructure security |
-| `docs-updater` | haiku | Keeps user-facing documentation in sync with code |
-| `debug-specialist` | opus | Root-cause analysis for errors, test failures, unexpected behavior |
+| `docs-updater` | sonnet | Keeps user-facing documentation in sync with code; edits only sections the diff affects |
 | `integration-tester` | sonnet | E2E tests, API contracts, cross-component flows |
 | `cuj-verifier` | sonnet | Walks documented Critical User Journeys to catch doc/code drift |
-| `architect-reviewer` | opus | Cross-component changes, new dependencies, AD compliance |
-| `reliability-engineer` | opus | SLOs, failure modes, observability, rollback — plan-time SRE lens |
+| `architect-reviewer` | sonnet | Cross-component changes, new dependencies, AD compliance |
+| `reliability-engineer` | sonnet | SLOs, failure modes, observability, rollback — plan-time SRE lens |
 | `ux-reviewer` | sonnet | Loading/empty/error states, a11y, responsive design |
-| `react-frontend` | sonnet | React 19, Zustand, React Flow, Tailwind v4 |
-| `python-backend` | sonnet | FastAPI, async, Temporal, SQLAlchemy, Pydantic |
 | `ansible-engineer` | sonnet | Ansible playbooks, roles, collections, molecule testing |
 
 Most agents dispatch automatically from `/audit` and `/polish`.
@@ -231,7 +228,6 @@ Every file in `config/rules/` deploys to `~/.claude/rules/`. Rules **without** `
 | `cujs-and-ads.md` | always | CUJ/ADR conventions, opt-out, staleness (slim; detail in `/cuj`, `/ad`) |
 | `design-first.md` | always | Goldfish principle + run `/egm` (slim; detail in `/plan`, `/egm`) |
 | `documentation.md` | `**/*.md` | README requirements, the "litmus test" |
-| `git.md` | always | Commit/branch/PR conventions |
 | `karpathy-principles.md` | always | Surface assumptions, surgical edits, verify-loop format |
 | `languages.md` | code files | Per-language linter/test commands |
 | `mcp-playwright.md` | web files | Auto-suggest Playwright MCP for web projects |

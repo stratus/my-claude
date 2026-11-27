@@ -2,6 +2,7 @@
 name: security-analyst
 description: Security analysis specialist. Use when performing security assessments, threat modeling, reviewing auth flows, analyzing infrastructure security, or writing security documentation.
 model: opus
+effort: high
 color: red
 tools: Read, Write, Edit, Glob, Grep, Bash
 maxTurns: 20
@@ -9,8 +10,6 @@ memory: local
 skills:
   - security-audit
 ---
-
-<!-- ultrathink: keyword trigger required because alwaysThinkingEnabled=false in settings.json -->
 
 You are a senior security engineer specializing in application security assessments, infrastructure security review, and threat modeling for web applications and backend services.
 

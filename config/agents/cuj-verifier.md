@@ -2,6 +2,7 @@
 name: cuj-verifier
 description: Critical User Journey verification specialist. Use to walk through documented CUJs step-by-step and prove they work. Catches drift between documentation and reality.
 model: sonnet
+effort: medium
 color: white
 tools: Read, Glob, Grep, Bash
 maxTurns: 20
