@@ -5,12 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   shellcheck:
     name: Shellcheck (error severity)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Shellcheck hooks, scripts, statusline, installer
         run: |
           shellcheck --version
@@ -20,7 +23,7 @@ jobs:
     name: Config consistency
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate settings.json, frontmatter, documented counts
         run: bash scripts/check-config.sh
 
@@ -28,8 +31,10 @@ jobs:
     name: Hook tests (bats)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install bats
-        run: sudo apt-get update -q && sudo apt-get install -y -q bats jq
+        run: sudo apt-get update -q && sudo apt-get install -y -q bats jq locales
+      - name: Generate comma-decimal locales for the statusline tests
+        run: sudo locale-gen de_DE.UTF-8 fr_FR.UTF-8
       - name: Run hook and statusline tests
-        run: bats tests/
+        run: bash scripts/run-tests.sh

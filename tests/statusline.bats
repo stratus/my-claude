@@ -202,30 +202,50 @@ FULL='{"model":{"display_name":"Opus 5"},"effort":{"level":"high"},"context_wind
     [[ "$l2" != *"5h"* ]]
 }
 
-@test "formats cost identically under a comma-decimal locale" {
-    # Regression: printf '%.2f' parses per LC_NUMERIC, so under de_DE/fr_FR it
-    # rendered "$1,00" — dropping the cents — and wrote "invalid number" to
-    # stderr on every refresh. Cost is now carried as integer cents and split
-    # with integer math, which no locale can reinterpret.
+# Regression: printf '%.2f' parses per LC_NUMERIC, so under de_DE/fr_FR it
+# rendered "$1,00" — dropping the cents — and wrote "invalid number" to
+# stderr on every refresh. Cost is now carried as integer cents and split
+# with integer math, which no locale can reinterpret.
+#
+# $1 is a language_TERRITORY such as de_DE. A missing locale is a skip on a
+# developer machine but a failure in CI, which generates the ones used here.
+check_cost_in_comma_locale() {
+    local loc sample
+    # Linux lists de_DE.utf8, macOS de_DE.UTF-8.
+    loc="$(locale -a | grep -iE -m1 "^$1\.utf-?8$")" || true
+    if [ -z "$loc" ]; then
+        [ -z "${CI:-}" ] || { echo "locale $1.UTF-8 is not installed" >&2; return 1; }
+        skip "locale $1.UTF-8 is not installed"
+    fi
+    sample="$(LC_ALL=$loc bash -c 'printf "%.2f" 1')"
+    [ "$sample" = "1,00" ] || {
+        echo "LC_ALL=$loc does not use a decimal comma: $sample" >&2
+        return 1
+    }
+
     local corp="$HOME/claude-corp/svc"
     mkdir -p "$corp"
     cd "$corp"
     printf '%s' '{"cost":{"total_cost_usd":1.234,"total_duration_ms":720000}}' \
         > "$BATS_TEST_TMPDIR/p.json"
+    run bash -c "LC_ALL=$loc bash '$SL' < '$BATS_TEST_TMPDIR/p.json' 2>'$BATS_TEST_TMPDIR/err'"
+    [ "${#lines[@]}" -eq 2 ]
+    [[ "$(visible "${lines[1]}")" == *'$1.23'* ]] || {
+        echo "LC_ALL=$loc rendered: $(visible "${lines[1]}")" >&2
+        return 1
+    }
+    [ ! -s "$BATS_TEST_TMPDIR/err" ] || {
+        echo "LC_ALL=$loc wrote to stderr: $(cat "$BATS_TEST_TMPDIR/err")" >&2
+        return 1
+    }
+}
 
-    for loc in C de_DE.UTF-8 fr_FR.UTF-8; do
-        run bash -c "LC_ALL=$loc bash '$SL' < '$BATS_TEST_TMPDIR/p.json' 2>/dev/null"
-        [ "${#lines[@]}" -eq 2 ]
-        [[ "$(visible "${lines[1]}")" == *'$1.23'* ]] || {
-            echo "LC_ALL=$loc rendered: $(visible "${lines[1]}")" >&2
-            return 1
-        }
-        run bash -c "LC_ALL=$loc bash '$SL' < '$BATS_TEST_TMPDIR/p.json' 2>&1 >/dev/null"
-        [ -z "$output" ] || {
-            echo "LC_ALL=$loc wrote to stderr: $output" >&2
-            return 1
-        }
-    done
+@test "formats cost identically under a comma-decimal locale (de_DE)" {
+    check_cost_in_comma_locale de_DE
+}
+
+@test "formats cost identically under a comma-decimal locale (fr_FR)" {
+    check_cost_in_comma_locale fr_FR
 }
 
 @test "rounds cost to cents correctly, including the carry" {

@@ -13,7 +13,7 @@ CLAUDE_TARGETS ?= ~/.claude
 # (settings.patch.json, skills/, rules/, CLAUDE.append.md), e.g. overlay/corp.
 OVERLAY_DIR ?=
 
-.PHONY: all help install clean set-identity unset-identity unset-git-identity reset-all-identity
+.PHONY: all help install test clean set-identity unset-identity unset-git-identity reset-all-identity
 
 all: install
 	@echo ""
@@ -27,6 +27,7 @@ help:
 	@echo "Targets:"
 	@echo "  all                 - Run full installation (default)"
 	@echo "  install             - Deploy configuration to target directories"
+	@echo "  test                - Run the bats suites in parallel"
 	@echo "  set-identity        - Configure git name/email + Auto Mode identity per target"
 	@echo "  unset-identity      - Remove identity overlay and revert settings.json placeholders"
 	@echo "  unset-git-identity  - Remove the [includeIf] stanzas this tooling wrote to ~/.gitconfig"
@@ -45,6 +46,9 @@ install:
 		echo "🤖 Installing my-claude configuration to $$target..."; \
 		CLAUDE_DIR="$$target" OVERLAY_DIR="$(OVERLAY_DIR)" ./install.sh; \
 	done
+
+test:
+	@bash scripts/run-tests.sh
 
 set-identity:
 	@for target in $(CLAUDE_TARGETS); do \
