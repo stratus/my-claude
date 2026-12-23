@@ -277,7 +277,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and PR:
 - **`scripts/check-config.sh`** — settings.json validity + identity placeholders, rules use `paths:` (never `globs:`), skills/agents have required frontmatter, documented agent/skill counts match the filesystem
 - **bats** tests in `tests/` for `pretooluse-bash.sh` — dangerous-pattern blocks, autopilot bypass, and all 5 pre-commit gates
 
-Run locally: `bash scripts/check-config.sh` and (with bats installed) `bats tests/`.
+Run locally: `bash scripts/check-config.sh` and (with bats installed) `make test`.
 
 ## MCP Servers
 
@@ -373,6 +373,12 @@ make install
 ```
 
 The installer compares each file by SHA-256 and prompts before overwriting local divergence. Use `FORCE_UPDATE=1` to overwrite all without prompts.
+
+## Monthly Refresh
+
+`/refresh-config`, run from a checkout of this repo, compares the config with the current Claude Code docs and opens one PR, or none if nothing needs changing. It never merges. Run locally, it also checks that `~/.claude/` matches the repo and, given a path, that a downstream fork still merges cleanly.
+
+It is designed to run monthly as a [cloud scheduled task](https://code.claude.com/docs/en/routines), which belongs to your claude.ai account and needs no setup on a new machine. To create the schedule, follow "Setup and recovery" in [the skill](.claude/skills/refresh-config/SKILL.md).
 
 ## Modifying This Repo
 
