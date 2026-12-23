@@ -16,9 +16,10 @@
 #             (code review, security review, tests, coverage, docs) plus
 #             stale CUJ/AD detection.
 #
-# Phase A is skipped when the command is purely a `git commit` — its body
-# is text being stored in a commit object, not code being executed. Real
-# curl-pipe-bash etc. invocations OUTSIDE git commit are still scanned.
+# Phase A ignores the arguments and message of a leading `git commit`: they
+# are text being stored in a commit object, not code being executed. Whatever
+# is chained after it is scanned, and so is the whole command when the end of
+# the commit cannot be told for sure.
 #
 # Exit codes:
 #   0 = Allow command
@@ -42,14 +43,16 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
-# cmd_matches <grep options> <pattern> — does any line of COMMAND match?
+# cmd_matches <grep options> <pattern> — does any line of MATCH_TEXT match?
+# MATCH_TEXT is COMMAND, except during Phase A of a leading `git commit`.
 # Only grep's own status counts: `grep -q` exits at the first match, and on a
 # large command the writer then dies of SIGPIPE, which `pipefail` would report
 # as "no match". Not a here-string: if its temp file cannot be written, bash
 # returns 1, which is also "no match". A grep error blocks the command.
+MATCH_TEXT="$COMMAND"
 cmd_matches() {
     local rc=0
-    printf '%s\n' "$COMMAND" 2>/dev/null | grep -q "$@" || rc=${PIPESTATUS[1]}
+    printf '%s\n' "$MATCH_TEXT" 2>/dev/null | grep -q "$@" || rc=${PIPESTATUS[1]}
     if [[ "$rc" -gt 1 ]]; then
         echo "🛑 BLOCKED: Bash guard could not scan the command (grep exit $rc)" >&2
         exit 2
@@ -148,10 +151,91 @@ if [[ "$IS_GIT_COMMIT" == "false" && "$SIMPLE_COMMAND" == "true" && ! "$COMMAND"
     fi
 fi
 
-# Is the command "primarily" a `git commit` (carve-out test for Phase A)?
-PRIMARY_GIT_COMMIT=false
+# When the command starts with `git commit`, Phase A must not read the commit's
+# arguments and message. This awk program gets the text after the word `commit`
+# and prints what follows the commit's own arguments: the rest of that line from
+# the first unquoted separator, then whatever comes after a heredoc message. It
+# exits non-zero on anything that could run code or that it does not understand
+# (substitutions, subshells, comments, unbalanced quotes, a second heredoc); the
+# caller then scans the whole command. Keep it that strict. In particular do not
+# accept "$(cat <<'EOF' ... EOF)": bash 3.2 ends that substitution at the first
+# unbalanced `)` in the message and runs backticks after it.
+# In the regexes \047 is a single quote. RS is a byte no real command contains,
+# so the text is one record.
+# shellcheck disable=SC2016
+AFTER_COMMIT_AWK='
+function after_dquote(t) {   # t starts after the opening quote
+    if (match(t, /^([^"\\$`]|\\(.|\n)|\$[A-Za-z0-9_ .,;:)\047\n])+/)) t = substr(t, RLENGTH + 1)
+    if (!match(t, /^\$?"/)) exit 1
+    return substr(t, RLENGTH + 1)
+}
+function after_heredoc(t, op,   dash, delim, end) {   # t starts at the first body line
+    dash = (op ~ /^<<-/)
+    delim = op
+    gsub(/[^A-Za-z0-9_]/, "", delim)
+    t = "\n" t
+    if (!match(t, "\n" (dash ? "\t*" : "") delim)) exit 1
+    end = RSTART + RLENGTH
+    # The shell may end the body on a longer line too, such as `EOF)`.
+    if (end <= length(t) && substr(t, end, 1) != "\n") exit 1
+    # Without quotes around the delimiter, the shell expands the body.
+    if (op !~ /[\047"]/ && substr(t, 1, RSTART) ~ /`|\$[({[]|\\\n/) exit 1
+    return substr(t, end)
+}
+BEGIN { RS = "\001" }
+NR > 1 { exit 1 }
+{
+    s = $0
+    op = ""
+    while (s != "") {
+        if (++steps > 2000) exit 1
+        if (match(s, /^([^\n;&|()<#"`$\\\047]|\\(.|\n)|>&[0-9])+/)) { s = substr(s, RLENGTH + 1); continue }
+        if (s ~ /^[\n;&|]/) break
+        if (s ~ /^"/) { s = after_dquote(substr(s, 2)); continue }
+        if (match(s, /^\047[^\047]*\047/) || match(s, /^\$\047([^\047\\]|\\(.|\n))*\047/) ||
+            match(s, /^\$[A-Za-z0-9_]/) || match(s, /^<<</)) { s = substr(s, RLENGTH + 1); continue }
+        if (match(s, /^<<-?[ \t]*(\047[A-Za-z0-9_]+\047|"[A-Za-z0-9_]+"|[A-Za-z0-9_]+)/)) {
+            if (op != "") exit 1
+            op = substr(s, 1, RLENGTH)
+            s = substr(s, RLENGTH + 1)
+            if (s !~ /^[ \t\n;&|]/) exit 1
+            continue
+        }
+        # Not `<` and a digit or dash: `<->` is a glob in zsh, so `&` ends it.
+        if (s ~ /^<[^<(\\0-9-]/) { s = substr(s, 2); continue }
+        exit 1
+    }
+    if (op != "") {
+        # The body starts on the next line only if nothing is left open on this
+        # one. Balanced quotes are fine; `@` keeps a `$` before them suspicious.
+        if (!(nl = index(s, "\n"))) exit 1
+        line = rest = substr(s, 1, nl - 1)
+        gsub(/\047[^\047]*\047|"([^"\\$`]|\$[?A-Za-z0-9_])*"/, "@", rest)
+        if (rest ~ /["\047\\`(<#{[]|\$([^?A-Za-z0-9_]|$)/) exit 1
+        s = line after_heredoc(substr(s, nl + 1), op)
+    }
+    printf "%s", s
+}'
+
+# The options before `commit` stay in the scanned text, and must be plain words
+# or simple quoted ones: otherwise the awk program could start inside a quote,
+# a comment or a substitution that the shell opened earlier.
+PLAIN_ARG='([A-Za-z0-9_./=:,@%+~-]|"[^"\\`$]*"|'"'[^']*'"')+'
+RE_PLAIN_PREFIX="^[[:space:]]*(sudo +)?git( +(-[cC] +${PLAIN_ARG}|-[pP]|--[a-z-]+(=${PLAIN_ARG})?( +${PLAIN_ARG})?))* +commit$"
+
+PHASE_A_TEXT="$COMMAND"
+COMMIT_SCANNED_WHOLE=false
 if [[ "$COMMAND" =~ $RE_PRIMARY_COMMIT ]]; then
-    PRIMARY_GIT_COMMIT=true
+    # Keep the character after `commit` out of the prefix: a newline there ends
+    # the commit.
+    COMMIT_PREFIX="${BASH_REMATCH[0]}"
+    [[ "$COMMIT_PREFIX" != *[[:space:]] ]] || COMMIT_PREFIX="${COMMIT_PREFIX%?}"
+    if [[ "$COMMIT_PREFIX" =~ $RE_PLAIN_PREFIX ]] \
+       && AFTER_COMMIT="$(printf '%s' "${COMMAND:${#COMMIT_PREFIX}}" 2>/dev/null | LC_ALL=C awk "$AFTER_COMMIT_AWK" 2>/dev/null)"; then
+        PHASE_A_TEXT="$COMMIT_PREFIX $AFTER_COMMIT"
+    else
+        COMMIT_SCANNED_WHOLE=true
+    fi
 fi
 
 # Autopilot bypass eligibility — set when CLAUDE_AUTOPILOT=1 and the whole
@@ -169,81 +253,86 @@ fi
 # =============================================================================
 # Phase A — dangerous-command scan
 # =============================================================================
-if [[ "$PRIMARY_GIT_COMMIT" == "false" ]]; then
-
-    # rm -rf with dangerous paths
-    if cmd_matches -E 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/|~|\.\.|\$HOME|\$\{HOME\})'; then
-        echo "🛑 BLOCKED: Destructive rm command targeting root, home, or parent directory" >&2
-        echo "Command: $COMMAND" >&2
-        exit 2
-    fi
-
-    # rm -rf /* or rm -rf ~/*
-    if cmd_matches -E 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/\*|~/\*|/home)'; then
-        echo "🛑 BLOCKED: Destructive rm command with wildcard on sensitive path" >&2
-        echo "Command: $COMMAND" >&2
-        exit 2
-    fi
-
-    # Force push to main/master
-    if cmd_matches -E 'git\s+push\s+.*(-f|--force)\s+.*(main|master|production|release)'; then
-        echo "🛑 BLOCKED: Force push to protected branch" >&2
-        echo "Command: $COMMAND" >&2
-        echo "Tip: Create a PR instead of force pushing to main/master" >&2
-        exit 2
-    fi
-
-    # chmod 777 (world-writable)
-    if cmd_matches -E 'chmod\s+(777|a\+rwx)'; then
-        echo "⚠️ BLOCKED: Setting world-writable permissions (777)" >&2
-        echo "Command: $COMMAND" >&2
-        echo "Tip: Use 755 for directories, 644 for files" >&2
-        exit 2
-    fi
-
-    # curl piped to shell — \b anchors the (ba)?sh end so we don't match shasum, shellcheck, etc.
-    if cmd_matches -E 'curl\s+.*\|\s*(ba)?sh\b'; then
-        echo "⚠️ BLOCKED: Piping curl output directly to shell" >&2
-        echo "Command: $COMMAND" >&2
-        echo "Tip: Download script first, review it, then execute" >&2
-        exit 2
-    fi
-
-    # wget piped to shell
-    if cmd_matches -E 'wget\s+.*\|\s*(ba)?sh\b'; then
-        echo "⚠️ BLOCKED: Piping wget output directly to shell" >&2
-        echo "Command: $COMMAND" >&2
-        exit 2
-    fi
-
-    # dd writing to disk devices
-    if cmd_matches -E 'dd\s+.*of=/dev/(sd|hd|nvme|disk)'; then
-        echo "🛑 BLOCKED: dd command writing directly to disk device" >&2
-        echo "Command: $COMMAND" >&2
-        exit 2
-    fi
-
-    # mkfs (format disk)
-    if cmd_matches -E 'mkfs'; then
-        echo "🛑 BLOCKED: mkfs command (disk formatting)" >&2
-        echo "Command: $COMMAND" >&2
-        exit 2
-    fi
-
-    # Commands that could exfiltrate data
-    if cmd_matches -E '(^|[^a-zA-Z0-9_])(curl|wget|nc|netcat)\s+.*\.(env(rc)?|pem|key(store)?|secrets?)([^a-zA-Z0-9]|$)'; then
-        echo "⚠️ BLOCKED: Command appears to exfiltrate sensitive files" >&2
-        echo "Command: $COMMAND" >&2
-        exit 2
-    fi
-
-    # Reading .env files via cat/less/head/tail
-    if cmd_matches -E '(cat|less|head|tail|more|bat)\s+.*\.env(rc)?([^a-zA-Z0-9]|$)'; then
-        echo "⚠️ BLOCKED: Reading .env file via $COMMAND" >&2
-        echo "Tip: Use environment variables instead of reading .env directly" >&2
-        exit 2
-    fi
+MATCH_TEXT="$PHASE_A_TEXT"
+if [[ "$COMMIT_SCANNED_WHOLE" == "true" ]]; then
+    trap '[[ $? -ne 2 ]] || echo "Tip: if only the commit message mentions this, pass it with: git commit -F - <<'"'EOF'"'" >&2' EXIT
 fi
+
+# rm -rf with dangerous paths
+if cmd_matches -E 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/|~|\.\.|\$HOME|\$\{HOME\})'; then
+    echo "🛑 BLOCKED: Destructive rm command targeting root, home, or parent directory" >&2
+    echo "Command: $COMMAND" >&2
+    exit 2
+fi
+
+# rm -rf /* or rm -rf ~/*
+if cmd_matches -E 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/\*|~/\*|/home)'; then
+    echo "🛑 BLOCKED: Destructive rm command with wildcard on sensitive path" >&2
+    echo "Command: $COMMAND" >&2
+    exit 2
+fi
+
+# Force push to main/master
+if cmd_matches -E 'git\s+push\s+.*(-f|--force)\s+.*(main|master|production|release)'; then
+    echo "🛑 BLOCKED: Force push to protected branch" >&2
+    echo "Command: $COMMAND" >&2
+    echo "Tip: Create a PR instead of force pushing to main/master" >&2
+    exit 2
+fi
+
+# chmod 777 (world-writable)
+if cmd_matches -E 'chmod\s+(777|a\+rwx)'; then
+    echo "⚠️ BLOCKED: Setting world-writable permissions (777)" >&2
+    echo "Command: $COMMAND" >&2
+    echo "Tip: Use 755 for directories, 644 for files" >&2
+    exit 2
+fi
+
+# curl piped to shell — \b anchors the (ba)?sh end so we don't match shasum, shellcheck, etc.
+if cmd_matches -E 'curl\s+.*\|\s*(ba)?sh\b'; then
+    echo "⚠️ BLOCKED: Piping curl output directly to shell" >&2
+    echo "Command: $COMMAND" >&2
+    echo "Tip: Download script first, review it, then execute" >&2
+    exit 2
+fi
+
+# wget piped to shell
+if cmd_matches -E 'wget\s+.*\|\s*(ba)?sh\b'; then
+    echo "⚠️ BLOCKED: Piping wget output directly to shell" >&2
+    echo "Command: $COMMAND" >&2
+    exit 2
+fi
+
+# dd writing to disk devices
+if cmd_matches -E 'dd\s+.*of=/dev/(sd|hd|nvme|disk)'; then
+    echo "🛑 BLOCKED: dd command writing directly to disk device" >&2
+    echo "Command: $COMMAND" >&2
+    exit 2
+fi
+
+# mkfs (format disk)
+if cmd_matches -E 'mkfs'; then
+    echo "🛑 BLOCKED: mkfs command (disk formatting)" >&2
+    echo "Command: $COMMAND" >&2
+    exit 2
+fi
+
+# Commands that could exfiltrate data
+if cmd_matches -E '(^|[^a-zA-Z0-9_])(curl|wget|nc|netcat)\s+.*\.(env(rc)?|pem|key(store)?|secrets?)([^a-zA-Z0-9]|$)'; then
+    echo "⚠️ BLOCKED: Command appears to exfiltrate sensitive files" >&2
+    echo "Command: $COMMAND" >&2
+    exit 2
+fi
+
+# Reading .env files via cat/less/head/tail
+if cmd_matches -E '(cat|less|head|tail|more|bat)\s+.*\.env(rc)?([^a-zA-Z0-9]|$)'; then
+    echo "⚠️ BLOCKED: Reading .env file via $COMMAND" >&2
+    echo "Tip: Use environment variables instead of reading .env directly" >&2
+    exit 2
+fi
+
+MATCH_TEXT="$COMMAND"
+trap - EXIT
 
 # Autopilot bypass — emit explicit allow decision for safe `git *` commands
 # (Phase A's dangerous patterns above already vetoed force-push-to-main, etc.).
