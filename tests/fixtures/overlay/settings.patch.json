@@ -13,6 +13,6 @@
   "env": {
     "OVERLAY_VAR": "1"
   },
-  "voiceEnabled": null,
+  "voice": null,
   "claudeMdExcludes": ["/Users/someone/.claude/CLAUDE.md", "~/.claude/rules/*.md"]
 }

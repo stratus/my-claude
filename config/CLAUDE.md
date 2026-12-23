@@ -32,9 +32,9 @@ diffs big enough to want splitting. Messages: `/commit-messages` skill or the Gi
 
 **Permissions**: `defaultMode: auto` — a classifier auto-approves routine actions per
 the `autoMode.*` prose rules; hard floors stay in `permissions.deny` (secret reads) and
-the `pretooluse-bash.sh` dangerous-pattern hook. Under `/autopilot`,
-`CLAUDE_AUTOPILOT=1` allows any `git *` except `git commit`; dangerous-pattern checks
-and the 5 gates stay active. Inspect rules: `claude auto-mode config`.
+the `pretooluse-bash.sh` dangerous-pattern hook. Launching with
+`CLAUDE_AUTOPILOT=1` allows `git *` except `git commit`; `ask` rules still prompt;
+dangerous-pattern checks and the 5 gates stay active. Inspect rules: `claude auto-mode config`.
 
 ## Core Principles
 
@@ -55,14 +55,14 @@ and the 5 gates stay active. Inspect rules: `claude auto-mode config`.
   searches.
 - `/clear` between unrelated tasks; `/compact` around 70% context (describe what will be
   preserved); suggest `/effort low` for mechanical sessions.
-- Config changes (settings/skills/agents) invalidate the prompt cache — batch them
-  rather than trickling edits mid-session.
+- Switching model, fast mode or MCP servers can drop the prompt cache — set them
+  at session start.
 
 ## Workflows
 
 **Simple**: `/plan` → `/egm` → `/implement` → `/polish` — review agents, markers, gates,
 and learnings are automatic. **Hands-off**: `/plan` → `/autopilot <slug>` (stops only on
-hook exit 2, sandbox/network deny, or repeated test failure). Before feature work in a
+hook exit 2, sandbox/network deny, repeated test failure, or an `ask` prompt). Before feature work in a
 project lacking `.claude/CLAUDE.md`, ask to create one; `/plan` covers user story,
 acceptance criteria, and CUJ/AD checks (see `rules/cujs-and-ads.md`). Before declaring
 work complete, `/polish` walks the Definition of Done.

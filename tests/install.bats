@@ -174,7 +174,7 @@ install_overlay() {
 @test "overlay: null deletes a key" {
     run install_overlay
     [ "$status" -eq 0 ]
-    [ "$(jq 'has("voiceEnabled")' "$TARGET/settings.json")" = false ]
+    [ "$(jq 'has("voice")' "$TARGET/settings.json")" = false ]
 }
 
 @test "overlay: claudeMdExcludes is byte-identical (not rendered)" {

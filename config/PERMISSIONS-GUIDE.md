@@ -180,6 +180,8 @@ secrets/, credentials/ (directory-level match)
 *.key, *.pem, *.p12, *.pfx, *.jks, *.keystore
 SSH keys (id_rsa, id_ed25519)
 AWS credentials
+~/.ssh/, ~/.aws/, ~/.gnupg/ (read and edit, including sandboxed commands,
+  so the aws CLI and GPG commit signing fail inside the sandbox)
 Service account keys
 
 NOT blocked (safe reference files):
@@ -237,6 +239,7 @@ composer install
 ```
 gh pr create
 gh pr merge
+gh repo delete
 gh issue create
 gh workflow run
 ```

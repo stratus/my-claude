@@ -11,6 +11,10 @@
 #   - Linux (notify-send)
 #   - Windows WSL (powershell)
 #
+# Input (stdin JSON; `message` is the notification text):
+#   {"hook_event_name": "Notification", "message": "Claude needs your permission",
+#    "notification_type": "permission_prompt"}
+#
 # Usage:
 #   Add to ~/.claude/settings.json:
 #   {
@@ -36,7 +40,7 @@ set -euo pipefail
 INPUT=$(cat)
 
 # Extract notification content
-CONTENT=$(echo "$INPUT" | jq -r '.content // "Claude needs your attention"')
+CONTENT=$(echo "$INPUT" | jq -r '.message // "Claude needs your attention"')
 
 # Truncate long messages
 if [[ ${#CONTENT} -gt 100 ]]; then

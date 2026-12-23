@@ -106,6 +106,7 @@ make install CLAUDE_TARGETS=~/.claude-corp OVERLAY_DIR=overlay/corp
 | `hooks/*` | `~/.claude/hooks/` | Event hooks (made executable) |
 | `scripts/set-identity.sh` | (invoked, not deployed) | Interactive setup for `$CLAUDE_DIR/identity.json` |
 | `scripts/check-config.sh` | (invoked, not deployed) | Repo consistency checks; also run in CI |
+| `scripts/run-tests.sh` | (invoked, not deployed) | Runs the bats suites in parallel shards (`make test`); also run in CI |
 | `scripts/measure-context.sh` | (invoked, not deployed) | Estimates always-loaded instruction bytes for a config dir + cwd |
 | `config/statusline/statusline.sh` | `~/.claude/statusline/statusline.sh` | The 2-line session bar (bash + jq) |
 | `tests/*.bats` | (not deployed) | bats suites for the installer, `pretooluse-bash.sh`, the read shunt and the statusline |
@@ -126,7 +127,7 @@ make install CLAUDE_TARGETS=~/.claude-corp OVERLAY_DIR=overlay/corp
 - Sections: When to Use, Process, Output, Examples
 - Key skills: `/plan` → `/egm` → `/implement` → `/audit` → `/polish` → `/learnings`
 - Token-saver: `/bulk-read` delegates large/multi-file reading to a haiku subagent; paired with the read-shunt hooks below
-- Hands-off variant: `/plan` → `/autopilot <slug>` runs the whole plan unattended; stops only on hook exit 2, sandbox/network deny, or repeated test failure
+- Hands-off variant: `/plan` → `/autopilot <slug>` runs the whole plan unattended; stops only on hook exit 2, sandbox/network deny, repeated test failure, or an `ask`-rule prompt
 - See `skills/commit-messages/SKILL.md` for reference
 
 **Skill descriptions are a shared budget, not free text.** Claude Code injects every
@@ -197,16 +198,16 @@ evals against a skill to measure trigger accuracy, which beats guessing at descr
 
 Deliberate choices — don't "fix" them without a reason:
 
-- `model: "opus"` (not `opus[1m]`): the 1M window let huge contexts accumulate and be
-  re-sent with every request, and it inflated the skill-listing budget 5x. 200k +
-  compaction is the efficient posture.
+- `model: "opus"` plus `autoCompactWindow: 200000`: current Opus has a native 1M window
+  (`opus[1m]` is now a no-op) and compacts near 400K by default, so huge contexts would
+  accumulate and be re-sent with every request. 200k + compaction is the efficient
+  posture. A window saved with `/autocompact` overrides this for that model.
 - No `fastMode` or `alwaysThinkingEnabled`: thinking is controlled by effort on Opus
   5.x, and `/fast` stays available per session (higher per-token cost).
-- `modelSettings.<model>.effortLevel: "high"` for `claude-opus-5`, `claude-opus-5-5` and
-  `claude-opus-5-5[1m]` (which key the `[1m]` variant reads is unverified, so both are
-  set). Use `/effort low` per-session for mechanical work; if `/effort` shows another
-  value, `/effort high` once writes the key the build reads — copy that key here.
-- `bashOutputMaxChars` / `taskOutputMaxChars: 30000`: verbose output overflows to a
+- `modelSettings.<model>.effortLevel: "high"` for `claude-opus-5-6` (what `opus`
+  resolves to) and `claude-opus-5-5`; both default to `medium`. One entry covers a
+  model's `[1m]` and dated IDs. Use `/effort low` per-session for mechanical work.
+- `bashOutputMaxChars: 30000`: verbose output overflows to a
   file instead of context.
 - No `outputStyle`: the Explanatory style added output tokens to every response; opt
   in per-session with `/output-style explanatory`.
@@ -244,6 +245,11 @@ deployed file.
 - Must be executable (`chmod +x`)
 - Referenced from `config/settings.json`
 
+Timeouts: a timed-out or crashed PreToolUse hook fails open, so both guards
+(`pretooluse-bash.sh`, `block-secrets-wrapper.sh`) set `onFailure: "block"` (Claude Code
+2.1.295+). `pretooluse-bash.sh` gets 300s because it hashes every uncommitted file
+(measured: 57s for 1000 files). The read shunt (10s) may fail open.
+
 Wired events (6):
 - **PreToolUse / Bash** → `pretooluse-bash.sh` (dangerous-pattern scan + 5-gate commit blocker + autopilot bypass + un-piped big-`cat` read-shunt nudge)
 - **PreToolUse / Edit|Write** → `block-secrets-wrapper.sh` (fast secret-path veto)
@@ -255,14 +261,27 @@ Wired events (6):
 
 ### Permission Posture
 
-Bash commands are gated in this order: `deny` → `ask` → `allow` (first match wins), then any explicit hook decision overrides.
+Bash commands are gated in this order: `deny` → `ask` → `allow` (first match wins). A hook can block a call (exit 2) but its `allow` never overrides a `deny` or `ask` rule.
 
 - **`permissions.allow`** — silent auto-approve. Covers safe git (`status`, `diff`, `log`, `add`, `commit -m`, `checkout -b`, `fetch`, ...), most local language tools (`go *`, `npm *`, `pytest *`, `uv *`, `cargo *`, `make *`, `ansible *`, `gh *`, linters, formatters, ...), and the `mark-reviewed.sh` helpers.
-- **`permissions.ask`** — always prompts. Reserved for destructive or remote git: `push`, `pull`, `reset --hard`, `rebase`, `merge`, `branch -D`, `clean -fd`, `stash drop`, `revert`, `cherry-pick`, `tag -d`, `remote add/remove/set-url`, and `checkout/switch main|master`.
-- **`permissions.deny`** — hard-blocks. Reads of `.env*`, `*.pem`, `*.key`, and anything under `./secrets/`.
-- **`defaultMode: "auto"`** — Auto Mode (Claude Code 2.1.83+). A Sonnet-4.6 classifier auto-approves safe actions including `git push`, `gh pr create`, and package installs using the prose rules in `autoMode.environment` / `autoMode.allow` / `autoMode.soft_deny` / `autoMode.hard_deny`. File edits/writes in the working directory still auto-approve (Auto Mode's built-in tier-2 default). The `block-secrets-wrapper.sh` PreToolUse hook still independently blocks Edit/Write to secret paths regardless of classifier verdict.
+- **`permissions.ask`** — always prompts. Reserved for destructive or remote git: `push`, `pull`, `reset --hard`, `rebase`, `merge`, `branch -D`, `clean -fd`, `stash drop`, `revert`, `cherry-pick`, `tag -d`, `remote add/remove/set-url`, and `checkout/switch main|master`; plus `gh pr merge` and `gh repo delete`. Mutating `gh api` calls are not listed: rules cannot match argument forms (`-X`, `--method=`, implicit POST via `-f`) reliably. The allowed `mcp__github__*` tools can also merge without this prompt.
+- **`permissions.deny`** — hard-blocks. Reads of `.env*`, `*.pem`, `*.key`, and anything under `./secrets/`; reads and edits of `~/.ssh`, `~/.aws`, `~/.gnupg` (the sandbox applies these to shell commands too).
+- **`defaultMode: "auto"`** — Auto Mode (Claude Code 2.1.83+). A classifier (Sonnet 5 by default) auto-approves safe actions that no `ask` rule matches, including `gh pr create` and package installs using the prose rules in `autoMode.environment` / `autoMode.allow` / `autoMode.soft_deny` / `autoMode.hard_deny`. File edits/writes in the working directory still auto-approve (Auto Mode's built-in tier-2 default). The `block-secrets-wrapper.sh` PreToolUse hook still independently blocks Edit/Write to secret paths regardless of classifier verdict.
 
-Under `/autopilot`, the env var `CLAUDE_AUTOPILOT=1` is exported. The `pretooluse-bash.sh` hook reads it and emits `permissionDecision: "allow"` for every `git *` invocation other than `git commit`. This silences the destructive-git prompts during a hands-off run **without** disabling: Phase A dangerous-pattern checks (force-push-to-protected-branch, `rm -rf /`, `mkfs`, etc.), Phase B's 5-gate commit blocker, or the secret blocker.
+For `/autopilot`, launch with `CLAUDE_AUTOPILOT=1 claude` (an `export` in a Bash call never reaches the hooks). The `pretooluse-bash.sh` hook reads it and emits `permissionDecision: "allow"` for every `git *` invocation other than `git commit`. `ask` rules are evaluated regardless of a hook's `allow`, so ask-listed git commands (`push`, `rebase`, `reset --hard`, ...) still prompt during a hands-off run. Nor does it disable: Phase A dangerous-pattern checks (force-push-to-protected-branch, `rm -rf /`, `mkfs`, etc.), Phase B's 5-gate commit blocker, or the secret blocker.
+
+## Monthly Refresh (`/refresh-config`)
+
+`.claude/skills/refresh-config/SKILL.md` is a project skill: it checks this repo against
+the live Claude Code docs and opens at most one PR titled `Config refresh YYYY-MM`. It is
+meant to run monthly as a cloud scheduled task owned by the claude.ai account, so nothing
+depends on one laptop. Local runs also check the deployed config and any downstream fork.
+
+- Keep it in `.claude/skills/`, not `skills/`. Cloud sessions load the repo's
+  `.claude/skills/` but not `~/.claude`, and `skills/` is deployed, counted and budgeted.
+- Keep the `Config refresh YYYY-MM` subject: the next run finds the last refresh by it.
+- Downstream findings go in the chat reply only, never in this repo or a PR.
+- The schedule prompt and recovery steps are in the skill's "Setup and recovery" section.
 
 ## Testing Changes
 
@@ -272,6 +291,6 @@ After modifying any config:
 3. Start a new `claude` session to pick up changes
 4. Verify the change takes effect (skills appear in `/help`, agents load, etc.)
 
-CI (`.github/workflows/ci.yml`) runs on every push: shellcheck (error severity) on hooks/scripts/statusline/installer, `scripts/check-config.sh`, and the bats suites in `tests/` covering `pretooluse-bash.sh` (dangerous patterns, autopilot bypass, all 5 gates, trivial carve-out) and `statusline.sh` (the 2-line invariant, field extraction, corp split, hostile input, width fitting).
+CI (`.github/workflows/ci.yml`) runs on every push: shellcheck (error severity) on hooks/scripts/statusline/installer, `scripts/check-config.sh`, and the bats suites in `tests/` (`make test` runs them in parallel) covering `pretooluse-bash.sh` (dangerous patterns, autopilot bypass, all 5 gates, trivial carve-out) and `statusline.sh` (the 2-line invariant, field extraction, corp split, hostile input, width fitting).
 
 For CLAUDE.md changes: the file is loaded into every session's system prompt. Check that instructions are clear and unambiguous.

@@ -31,6 +31,12 @@ if ! command -v python3 >/dev/null 2>&1; then
     echo "❌ python3 is required (install Xcode Command Line Tools, then re-run)" >&2
     exit 1
 fi
+# The guard hooks need jq and block when they fail, so without it every Bash call
+# would be refused.
+if ! command -v jq >/dev/null 2>&1; then
+    echo "❌ jq is required by the hooks (install it, then re-run)" >&2
+    exit 1
+fi
 
 # Overlay dir: absolute, or relative to the repo root.
 OVERLAY_DIR="${OVERLAY_DIR:-}"
@@ -49,8 +55,9 @@ mkdir -p "$CLAUDE_DIR"
 CLAUDE_DIR="$(cd "$CLAUDE_DIR" && pwd)"
 
 # The target is written unquoted into hook and statusLine commands, which Claude
-# Code runs through a shell. A space would make every hook exit 127 (a silent,
-# non-blocking error), so reject anything outside a plain path alphabet.
+# Code runs through a shell. A space would make every hook exit 127, which
+# blocks (guards) or is ignored (the rest), so reject anything outside a plain
+# path alphabet.
 if ! printf '%s' "$CLAUDE_DIR" | grep -Eq '^[A-Za-z0-9._/~-]+$'; then
     echo "❌ Target path has characters unsafe in hook commands: $CLAUDE_DIR" >&2
     exit 1

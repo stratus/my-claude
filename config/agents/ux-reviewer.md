@@ -3,7 +3,7 @@ name: ux-reviewer
 description: UX and UI quality reviewer for web projects. Use to verify loading/empty/error states, accessibility, responsive design, and overall user experience quality. Catches the "it works but feels rough" problems.
 model: sonnet
 effort: medium
-color: magenta
+color: pink
 tools: Read, Glob, Grep, Bash, mcp__playwright__browser_navigate, mcp__playwright__browser_resize, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot
 maxTurns: 20
 skills:

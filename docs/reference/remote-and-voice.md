@@ -37,7 +37,7 @@ Push-to-talk voice dictation for hands-free prompt creation.
 ### Requirements
 - Claude.ai login (not API keys)
 - Local microphone access
-- `voiceEnabled: true` is set in settings.json (enabled by default)
+- `voice: {enabled: true, mode: "hold"}` is set in settings.json (enabled by default)
 
 ### Configuration
 - Change language: `/config` → set `"language": "japanese"` (20 languages supported)
