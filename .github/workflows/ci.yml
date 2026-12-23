@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      test_notification:
+        description: Open a test issue, to check that GitHub emails you
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,3 +44,30 @@ jobs:
         run: sudo locale-gen de_DE.UTF-8 fr_FR.UTF-8
       - name: Run hook and statusline tests
         run: bash scripts/run-tests.sh
+
+  # Opens an issue so that GitHub emails the owner about a pushed refresh.
+  notify-refresh:
+    name: Notify owner of config refresh
+    needs: [shellcheck, config-checks, hook-tests]
+    if: >-
+      always() && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+         startsWith(github.event.head_commit.message, 'Config refresh ')) ||
+        (github.event_name == 'workflow_dispatch' && inputs.test_notification)
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Open the notification issue
+        # Commit text is untrusted: pass it through env, never inside run.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMPARE_URL: ${{ github.event.compare }}
+        run: bash scripts/notify-refresh.sh

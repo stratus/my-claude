@@ -13,6 +13,11 @@ Configuration repo that deploys Claude Code settings to `~/.claude/`. Contains g
 - Private `.env` files or secrets of any kind
 - Real names, emails, or employer-specific trust prose in `config/settings.json` — the Auto Mode `environment` array ships with placeholders inside an `--- identity block start ---` / `--- identity block end ---` marker pair. Real identity lives in `$CLAUDE_DIR/identity.json` (gitignored) and is spliced in by `install.sh`. See "Identity" below.
 
+## Git Workflow
+
+Solo: the owner is the only committer. Push to `main`; open no PRs. `main` syncs to a
+downstream fork, so `bash scripts/check-config.sh` and `make test` must pass before a push.
+
 ## Identity
 
 `config/settings.json` ships identity-neutral. Per-target identity (name, email, optional org prose, optional `[includeIf]` git block) is configured by `make set-identity`, which writes `$CLAUDE_DIR/identity.json` — a gitignored file under the *deploy* target, not the repo. `install.sh` re-applies the overlay on every run by splicing `environment_extras` between the markers in `settings.json`. Source of truth lives outside the repo; the repo only holds placeholders.
@@ -107,6 +112,7 @@ make install CLAUDE_TARGETS=~/.claude-corp OVERLAY_DIR=overlay/corp
 | `scripts/set-identity.sh` | (invoked, not deployed) | Interactive setup for `$CLAUDE_DIR/identity.json` |
 | `scripts/check-config.sh` | (invoked, not deployed) | Repo consistency checks; also run in CI |
 | `scripts/run-tests.sh` | (invoked, not deployed) | Runs the bats suites in parallel shards (`make test`); also run in CI |
+| `scripts/notify-refresh.sh` | (invoked, not deployed) | Run by CI after a config refresh push: opens an issue so GitHub emails the owner |
 | `scripts/measure-context.sh` | (invoked, not deployed) | Estimates always-loaded instruction bytes for a config dir + cwd |
 | `config/statusline/statusline.sh` | `~/.claude/statusline/statusline.sh` | The 2-line session bar (bash + jq) |
 | `tests/*.bats` | (not deployed) | bats suites for the installer, `pretooluse-bash.sh`, the read shunt and the statusline |
@@ -268,19 +274,24 @@ Bash commands are gated in this order: `deny` → `ask` → `allow` (first match
 - **`permissions.deny`** — hard-blocks. Reads of `.env*`, `*.pem`, `*.key`, and anything under `./secrets/`; reads and edits of `~/.ssh`, `~/.aws`, `~/.gnupg` (the sandbox applies these to shell commands too).
 - **`defaultMode: "auto"`** — Auto Mode (Claude Code 2.1.83+). A classifier (Sonnet 5 by default) auto-approves safe actions that no `ask` rule matches, including `gh pr create` and package installs using the prose rules in `autoMode.environment` / `autoMode.allow` / `autoMode.soft_deny` / `autoMode.hard_deny`. File edits/writes in the working directory still auto-approve (Auto Mode's built-in tier-2 default). The `block-secrets-wrapper.sh` PreToolUse hook still independently blocks Edit/Write to secret paths regardless of classifier verdict.
 
-For `/autopilot`, launch with `CLAUDE_AUTOPILOT=1 claude` (an `export` in a Bash call never reaches the hooks). The `pretooluse-bash.sh` hook reads it and emits `permissionDecision: "allow"` for every `git *` invocation other than `git commit`. `ask` rules are evaluated regardless of a hook's `allow`, so ask-listed git commands (`push`, `rebase`, `reset --hard`, ...) still prompt during a hands-off run. Nor does it disable: Phase A dangerous-pattern checks (force-push-to-protected-branch, `rm -rf /`, `mkfs`, etc.), Phase B's 5-gate commit blocker, or the secret blocker.
+For `/autopilot`, launch with `CLAUDE_AUTOPILOT=1 claude` (an `export` in a Bash call never reaches the hooks). The `pretooluse-bash.sh` hook reads it and emits `permissionDecision: "allow"` for every simple `git *` command other than `git commit`; compound or multi-line commands go through the normal permission flow. `ask` rules are evaluated regardless of a hook's `allow`, so ask-listed git commands (`push`, `rebase`, `reset --hard`, ...) still prompt during a hands-off run. Nor does it disable: Phase A dangerous-pattern checks (force-push-to-protected-branch, `rm -rf /`, `mkfs`, etc.), Phase B's 5-gate commit blocker, or the secret blocker.
 
 ## Monthly Refresh (`/refresh-config`)
 
 `.claude/skills/refresh-config/SKILL.md` is a project skill: it checks this repo against
-the live Claude Code docs and opens at most one PR titled `Config refresh YYYY-MM`. It is
-meant to run monthly as a cloud scheduled task owned by the claude.ai account, so nothing
+the live Claude Code docs and pushes the changes to `main` without a PR (the owner is the
+only committer and chose this). `main` is unprotected: the skill's push conditions, and CI
+after the push, are the only checks. It is meant to run monthly as a cloud scheduled task owned by the claude.ai account, so nothing
 depends on one laptop. Local runs also check the deployed config and any downstream fork.
 
 - Keep it in `.claude/skills/`, not `skills/`. Cloud sessions load the repo's
   `.claude/skills/` but not `~/.claude`, and `skills/` is deployed, counted and budgeted.
-- Keep the `Config refresh YYYY-MM` subject: the next run finds the last refresh by it.
-- Downstream findings go in the chat reply only, never in this repo or a PR.
+- Keep the `Config refresh YYYY-MM` subject on the last commit of the push: the next run
+  finds the last refresh by it, and CI's `notify-refresh` job keys on it.
+- That job runs `scripts/notify-refresh.sh`, which opens an issue so that GitHub emails the
+  owner. Do not swap it for a Gmail connector: an unattended session that reads web pages
+  should not have access to an inbox.
+- Downstream findings go in the chat reply only, never in this repo or a commit message.
 - The schedule prompt and recovery steps are in the skill's "Setup and recovery" section.
 
 ## Testing Changes

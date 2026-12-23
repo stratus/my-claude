@@ -376,9 +376,9 @@ The installer compares each file by SHA-256 and prompts before overwriting local
 
 ## Monthly Refresh
 
-`/refresh-config`, run from a checkout of this repo, compares the config with the current Claude Code docs and opens one PR, or none if nothing needs changing. It never merges. Run locally, it also checks that `~/.claude/` matches the repo and, given a path, that a downstream fork still merges cleanly.
+`/refresh-config`, run from a checkout of this repo, compares the config with the current Claude Code docs and pushes the resulting commits straight to `main`, or nothing if no change is needed. It pushes only if the tests, a fresh review and the other conditions in the skill pass, and it never loosens a permission or guard rule. CI then opens an issue assigned to the repo owner, which GitHub emails, with the CI result and the commit message. Run locally, it also checks that `~/.claude/` matches the repo and, given a path, that a downstream fork still merges cleanly.
 
-It is designed to run monthly as a [cloud scheduled task](https://code.claude.com/docs/en/routines), which belongs to your claude.ai account and needs no setup on a new machine. To create the schedule, follow "Setup and recovery" in [the skill](.claude/skills/refresh-config/SKILL.md).
+It is designed to run monthly as a [cloud scheduled task](https://code.claude.com/docs/en/routines), which belongs to your claude.ai account and needs no setup on a new machine. To create the schedule and test the email, follow "Setup and recovery" in [the skill](.claude/skills/refresh-config/SKILL.md).
 
 ## Modifying This Repo
 
