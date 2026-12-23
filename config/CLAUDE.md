@@ -28,12 +28,12 @@ tests/coverage gates. Escape hatch when consciously skipping:
 the 5-gate blocker is the safety net; a blocked gate means fix it, not ask. Pause to
 confirm only for: sensitive infrastructure (CI/CD, deploy, auth/crypto, secrets, prod
 IaC), mid-experiment states, "let me review first" sessions, possibly-pushed amends, or
-diffs big enough to want splitting. Messages: `/commit-messages` skill or the Git section below.
+diffs big enough to want splitting. Messages: `/commit-messages` or § Git.
 
 **Permissions**: `defaultMode: auto` — a classifier auto-approves routine actions per
 the `autoMode.*` prose rules; hard floors stay in `permissions.deny` (secret reads) and
 the `pretooluse-bash.sh` dangerous-pattern hook. Launching with
-`CLAUDE_AUTOPILOT=1` allows `git *` except `git commit`; `ask` rules still prompt;
+`CLAUDE_AUTOPILOT=1` allows single `git *` commands except `git commit`; `ask` rules still prompt;
 dangerous-pattern checks and the 5 gates stay active. Inspect rules: `claude auto-mode config`.
 
 ## Core Principles
@@ -69,11 +69,14 @@ work complete, `/polish` walks the Definition of Done.
 
 ## Git
 
-Commits: ≤50-char imperative summary, then bullets for what changed, why, and breaking
-changes or issues; present tense, atomic, frequent, tested. `main` stays deployable;
-short-lived `feature/`, `fix/`, `docs/` branches, deleted after merge. Never commit
-secrets, build artifacts, dependencies, IDE/OS files or large binaries. PRs: <400 lines,
-self-reviewed, issues linked, docs updated, CI green.
+Commits: ≤50-char imperative summary, then bullets: what, why, breaking changes, issues;
+atomic, frequent, tested. `main` stays deployable. Never commit secrets, build artifacts,
+dependencies, IDE/OS files or large binaries.
+
+**Solo or PRs**: if not recorded, ask (`AskUserQuestion`) before a project's first push
+or PR: is the user its only committer? Record it in its `.claude/CLAUDE.md`, else project
+memory. Solo: push to the default branch, no PRs. Otherwise: `feature/`, `fix/`, `docs/`
+branches, deleted after merge; PRs <400 lines, self-reviewed, issues linked, CI green.
 
 ## Memory & Learning
 

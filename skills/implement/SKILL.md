@@ -24,7 +24,7 @@ Before writing code, verify:
 - [ ] User story exists: "As a [user type], I can [action] so that [outcome]"
 - [ ] Acceptance criteria defined
 - [ ] Plan approved (if complex task)
-- [ ] Branch created (if not on a feature branch)
+- [ ] Branch created (if not on a feature branch; skip if the project is recorded as solo)
 
 If any are missing, ask the user before proceeding.
 

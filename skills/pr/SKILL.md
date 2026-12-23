@@ -12,8 +12,9 @@ Create well-structured pull requests following project standards.
 ## When to Use This Skill
 
 - User says "create PR", "open PR", "submit for review"
-- After implementation is complete and tests pass
-- When branch is ready to merge
+- After implementation is complete and tests pass, or when a branch is ready to merge,
+  unless the project is recorded as solo (push to the default branch, no PRs). An explicit
+  request for a PR always opens one.
 
 ## Process
 
