@@ -278,6 +278,59 @@ mark_all_needed() { mark --code --tests --coverage 90 "$@"; }
     [ "$status" -eq 2 ]
 }
 
+@test "every form of repeated -C, --git-dir and --work-tree git accepts is blocked" {
+    new_repo "$BATS_TEST_TMPDIR/r"
+    change notes.txt 30
+    mark_all_needed
+    for opts in '-C . -C .' '"-C" . -C .' "-C . '-C' ." '-C . -"C" .' '-C . \-C .' \
+        '-C . -c a.b=c -C .' '-C . --no-pager -C .' '-C "." -C "."' '-C . --namespace x -C .' \
+        '--git-dir=.git' '--git-dir .git' '--git-dir="$PWD/.git"' '--git-dir=./".git"' \
+        '"--git-dir=.git"' "'--git-dir' .git" '-c a.b=c --git-dir=.git' '-c -C --git-dir=.git' \
+        '--work-tree=.' '--work-tree .' '"--work-tree=."' '--work-tree="a b"' "--work-tree 'a b'"; do
+        run run_hook "git $opts commit -m x"
+        echo "$opts -> $status $output"
+        [ "$status" -eq 2 ]
+        [[ "$output" == *"run a plain"* ]]
+    done
+}
+
+@test "-C inside a path or a config value is not a repeated -C" {
+    new_repo "$BATS_TEST_TMPDIR/run-Cx/a-C b"
+    change notes.txt 30
+    mark_all_needed
+    for opts in "-C \"$PWD\"" "-C '$PWD'" "-C ${PWD// /\\ }" "-c a.b=-C -C ." \
+        "-C . -c 'a.b=x -C y'" "-c 'a.b=--git-dir' -C ." "-c a.b=\"$PWD\""; do
+        run run_hook "git $opts commit -m x"
+        echo "$opts -> $status $output"
+        [ "$status" -eq 0 ] || [[ "$opts" == *'\ '* && "$output" == *"outside the current repo"* ]]
+    done
+    new_repo "$BATS_TEST_TMPDIR/run-Cx/other"
+    run run_hook "git -C $BATS_TEST_TMPDIR/run-Cx commit -m x"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"outside the current repo"* ]]
+}
+
+@test "commit's own -C and options in the message are not global options" {
+    new_repo "$BATS_TEST_TMPDIR/r"
+    change notes.txt 30
+    mark_all_needed
+    run run_hook "git -C . commit -C HEAD"
+    [ "$status" -eq 0 ]
+    run run_hook "git commit -m 'explain git -C a -C b --git-dir'"
+    [ "$status" -eq 0 ]
+}
+
+@test "cd followed by git -C is blocked: -C is relative to the cd target" {
+    new_repo "$BATS_TEST_TMPDIR/r"
+    change notes.txt 30
+    mark_all_needed
+    run run_hook "cd $BATS_TEST_TMPDIR && git -C . commit -m x"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"run a plain"* ]]
+    run run_hook "cd . && git commit -m x"
+    [ "$status" -eq 0 ]
+}
+
 @test "unresolvable -C target is blocked, not checked against cwd" {
     new_repo "$BATS_TEST_TMPDIR/r"
     run run_hook 'git -C "$P" commit -m x'

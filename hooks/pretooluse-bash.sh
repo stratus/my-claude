@@ -42,11 +42,37 @@ if [[ -z "$COMMAND" ]]; then
     exit 0
 fi
 
+# cmd_matches <grep options> <pattern> — does any line of COMMAND match?
+# Only grep's own status counts: `grep -q` exits at the first match, and on a
+# large command the writer then dies of SIGPIPE, which `pipefail` would report
+# as "no match". Not a here-string: if its temp file cannot be written, bash
+# returns 1, which is also "no match". A grep error blocks the command.
+cmd_matches() {
+    local rc=0
+    printf '%s\n' "$COMMAND" 2>/dev/null | grep -q "$@" || rc=${PIPESTATUS[1]}
+    if [[ "$rc" -gt 1 ]]; then
+        echo "🛑 BLOCKED: Bash guard could not scan the command (grep exit $rc)" >&2
+        exit 2
+    fi
+    return "$rc"
+}
+
+# True when the command is one line with no separator, redirect, substitution or
+# subshell, so its first word tells what runs. Quotes are not parsed: a quoted
+# `;` also says no, which only costs the full scan.
+SIMPLE_COMMAND=true
+case "$COMMAND" in
+    *[$'\n\r;&|<>()`']*|*'${'*) SIMPLE_COMMAND=false ;;
+esac
+
 # Commit detection. git global options may sit between `git` and `commit`
 # (`git -C "dir with space" commit`, `git -c k=v commit`, `git --no-pager
-# commit`); missing any of them would skip the gate entirely.
-GIT_ARG="(\"[^\"]*\"|'[^']*'|[^[:space:]\"';&|]+)"
-GIT_GLOBAL_OPTS="(([[:space:]]+-[Cc][[:space:]]+${GIT_ARG})|([[:space:]]+--[A-Za-z-]+((=|[[:space:]]+)${GIT_ARG})?)|([[:space:]]+-[pP]))*"
+# commit`), quoted or not; missing any of them would skip the gate entirely.
+GIT_PIECE="([^[:space:]\"';&|\\\\]|\\\\.|\"([^\"\\\\]|\\\\.)*\"|'[^']*')"
+GIT_ARG="(${GIT_PIECE}+)"  # one shell word
+GIT_Q="[\"'\\\\]*"
+GIT_LONG_OPT="(--|\"--([^\"\\\\]|\\\\.)*\"|'--[^']*')${GIT_PIECE}*"
+GIT_GLOBAL_OPTS="([[:space:]]+(${GIT_Q}-${GIT_Q}[Cc]${GIT_Q}[[:space:]]+${GIT_ARG}|${GIT_LONG_OPT}([[:space:]]+${GIT_ARG})?|${GIT_Q}-${GIT_Q}[pP]${GIT_Q}))*"
 RE_COMMIT="(^|[^A-Za-z0-9_.-])git(${GIT_GLOBAL_OPTS})[[:space:]]+commit([[:space:]]|$)"
 RE_PRIMARY_COMMIT="^[[:space:]]*(sudo[[:space:]]+)?git${GIT_GLOBAL_OPTS}[[:space:]]+commit([[:space:]]|$)"
 
@@ -66,9 +92,9 @@ fi
 # below, which would otherwise exit 0 on any `cat ...`.
 # -----------------------------------------------------------------------------
 if [[ "${CLAUDE_READ_SHUNT:-1}" != "0" ]] \
-   && echo "$COMMAND" | grep -qE '^[[:space:]]*(cat|bat|more|less)[[:space:]]' \
-   && ! echo "$COMMAND" | grep -qE '[|<>&;]' \
-   && ! echo "$COMMAND" | grep -qE '(cat|less|head|tail|more|bat)\s+.*\.env'; then
+   && cmd_matches -E '^[[:space:]]*(cat|bat|more|less)[[:space:]]' \
+   && ! cmd_matches -E '[|<>&;]' \
+   && ! cmd_matches -E '(cat|less|head|tail|more|bat)\s+.*\.env(rc)?([^a-zA-Z0-9]|$)'; then
     # (The .env exclusion lets Phase A's secret-read block fire with its
     # security message instead of a misleading "too many lines" nudge.)
     SHUNT_MIN_LINES="${SHUNT_MIN_LINES:-350}"
@@ -96,11 +122,11 @@ if [[ "${CLAUDE_READ_SHUNT:-1}" != "0" ]] \
 fi
 
 # -----------------------------------------------------------------------------
-# Fast-path — built-in read-only commands cannot trip the dangerous-pattern
-# scan AND cannot be `git commit`, so they exit immediately without paying
-# the cost of Phase A's regex sweep. The command list matches Claude Code's
-# own built-in read-only set, so this only short-circuits work that would
-# always have ended in `exit 0` anyway. Saves ~10-30ms per qualifying call.
+# Fast-path — a single simple read-only command exits immediately without
+# paying the cost of Phase A's regex sweep. Compound and multi-line commands
+# never qualify: only their first word is known to be read-only. Neither do
+# listed commands that can run or delete things themselves (`env <command>`,
+# `find -exec`/`-delete`/`-fprint`). Saves ~10-30ms per qualifying call.
 # Read-only git subcommands are enumerated explicitly — never blacklist,
 # because adding a new write subcommand to git in the future must NOT be
 # silently auto-allowed by this hook.
@@ -111,12 +137,13 @@ fi
 # kept tight so it only triggers on actual secret-shaped strings — false
 # positives just mean we pay Phase A's ~10-30ms, which is harmless.
 # -----------------------------------------------------------------------------
-if [[ "$IS_GIT_COMMIT" == "false" ]] \
-   && ! echo "$COMMAND" | grep -qiE '(\.env([^a-zA-Z0-9]|$)|\.pem([^a-zA-Z0-9]|$)|\.key([^a-zA-Z0-9]|$)|secrets?[^a-zA-Z0-9]|credential|token|password|\.ssh[/[:space:]]|id_rsa|id_ed25519)'; then
-    if echo "$COMMAND" | grep -qE '^[[:space:]]*(ls|cat|echo|pwd|head|tail|grep|find|wc|which|diff|stat|du|cd|tree|file|env|whoami|date|hostname|uptime|uname|printenv|true|false)([[:space:]]|$)'; then
+RE_SELF_ACTING='^[[:space:]]*(env[[:space:]]+[^[:space:]]|find[[:space:]].*-(exec|ok|delete|fprint|fls))'
+if [[ "$IS_GIT_COMMIT" == "false" && "$SIMPLE_COMMAND" == "true" && ! "$COMMAND" =~ $RE_SELF_ACTING ]] \
+   && ! cmd_matches -iE '(\.env([^a-zA-Z0-9]|$)|\.pem([^a-zA-Z0-9]|$)|\.key([^a-zA-Z0-9]|$)|secrets?[^a-zA-Z0-9]|credential|token|password|\.ssh[/[:space:]]|id_rsa|id_ed25519)'; then
+    if cmd_matches -E '^[[:space:]]*(ls|cat|echo|pwd|head|tail|grep|find|wc|which|diff|stat|du|cd|tree|file|env|whoami|date|hostname|uptime|uname|printenv|true|false)([[:space:]]|$)'; then
         exit 0
     fi
-    if echo "$COMMAND" | grep -qE '^[[:space:]]*git[[:space:]]+(status|diff|log|show|blame|branch|rev-parse|ls-files|worktree[[:space:]]+list|stash[[:space:]]+list|stash[[:space:]]+show|remote([[:space:]]+-v)?|tag([[:space:]]+-l)?|config[[:space:]]+--get|config[[:space:]]+--list)([[:space:]]|$)'; then
+    if cmd_matches -E '^[[:space:]]*git[[:space:]]+(status|diff|log|show|blame|branch|rev-parse|ls-files|worktree[[:space:]]+list|stash[[:space:]]+list|stash[[:space:]]+show|remote([[:space:]]+-v)?|tag([[:space:]]+-l)?|config[[:space:]]+--get|config[[:space:]]+--list)([[:space:]]|$)'; then
         exit 0
     fi
 fi
@@ -127,13 +154,15 @@ if [[ "$COMMAND" =~ $RE_PRIMARY_COMMIT ]]; then
     PRIMARY_GIT_COMMIT=true
 fi
 
-# Autopilot bypass eligibility — set when CLAUDE_AUTOPILOT=1 and the command
-# is a `git *` invocation other than `git commit`. Resolved AFTER Phase A so
-# dangerous patterns (force push to protected branches, etc.) still block.
+# Autopilot bypass eligibility — set when CLAUDE_AUTOPILOT=1 and the whole
+# command is one simple `git *` invocation other than `git commit`; the allow
+# covers everything in the call, so compound commands go through the normal
+# permission flow. Resolved AFTER Phase A so dangerous patterns (force push to
+# protected branches, etc.) still block.
 AUTOPILOT_GIT_ALLOW=false
 if [[ "${CLAUDE_AUTOPILOT:-0}" == "1" ]] \
-   && [[ "$IS_GIT_COMMIT" == "false" ]] \
-   && echo "$COMMAND" | grep -qE '^[[:space:]]*git([[:space:]]|$)'; then
+   && [[ "$IS_GIT_COMMIT" == "false" && "$SIMPLE_COMMAND" == "true" ]] \
+   && cmd_matches -E '^[[:space:]]*git([[:space:]]|$)'; then
     AUTOPILOT_GIT_ALLOW=true
 fi
 
@@ -143,21 +172,21 @@ fi
 if [[ "$PRIMARY_GIT_COMMIT" == "false" ]]; then
 
     # rm -rf with dangerous paths
-    if echo "$COMMAND" | grep -qE 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/|~|\.\.|\$HOME|\$\{HOME\})'; then
+    if cmd_matches -E 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/|~|\.\.|\$HOME|\$\{HOME\})'; then
         echo "🛑 BLOCKED: Destructive rm command targeting root, home, or parent directory" >&2
         echo "Command: $COMMAND" >&2
         exit 2
     fi
 
     # rm -rf /* or rm -rf ~/*
-    if echo "$COMMAND" | grep -qE 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/\*|~/\*|/home)'; then
+    if cmd_matches -E 'rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force|-rf|-fr)\s+(/\*|~/\*|/home)'; then
         echo "🛑 BLOCKED: Destructive rm command with wildcard on sensitive path" >&2
         echo "Command: $COMMAND" >&2
         exit 2
     fi
 
     # Force push to main/master
-    if echo "$COMMAND" | grep -qE 'git\s+push\s+.*(-f|--force)\s+.*(main|master|production|release)'; then
+    if cmd_matches -E 'git\s+push\s+.*(-f|--force)\s+.*(main|master|production|release)'; then
         echo "🛑 BLOCKED: Force push to protected branch" >&2
         echo "Command: $COMMAND" >&2
         echo "Tip: Create a PR instead of force pushing to main/master" >&2
@@ -165,7 +194,7 @@ if [[ "$PRIMARY_GIT_COMMIT" == "false" ]]; then
     fi
 
     # chmod 777 (world-writable)
-    if echo "$COMMAND" | grep -qE 'chmod\s+(777|a\+rwx)'; then
+    if cmd_matches -E 'chmod\s+(777|a\+rwx)'; then
         echo "⚠️ BLOCKED: Setting world-writable permissions (777)" >&2
         echo "Command: $COMMAND" >&2
         echo "Tip: Use 755 for directories, 644 for files" >&2
@@ -173,7 +202,7 @@ if [[ "$PRIMARY_GIT_COMMIT" == "false" ]]; then
     fi
 
     # curl piped to shell — \b anchors the (ba)?sh end so we don't match shasum, shellcheck, etc.
-    if echo "$COMMAND" | grep -qE 'curl\s+.*\|\s*(ba)?sh\b'; then
+    if cmd_matches -E 'curl\s+.*\|\s*(ba)?sh\b'; then
         echo "⚠️ BLOCKED: Piping curl output directly to shell" >&2
         echo "Command: $COMMAND" >&2
         echo "Tip: Download script first, review it, then execute" >&2
@@ -181,35 +210,35 @@ if [[ "$PRIMARY_GIT_COMMIT" == "false" ]]; then
     fi
 
     # wget piped to shell
-    if echo "$COMMAND" | grep -qE 'wget\s+.*\|\s*(ba)?sh\b'; then
+    if cmd_matches -E 'wget\s+.*\|\s*(ba)?sh\b'; then
         echo "⚠️ BLOCKED: Piping wget output directly to shell" >&2
         echo "Command: $COMMAND" >&2
         exit 2
     fi
 
     # dd writing to disk devices
-    if echo "$COMMAND" | grep -qE 'dd\s+.*of=/dev/(sd|hd|nvme|disk)'; then
+    if cmd_matches -E 'dd\s+.*of=/dev/(sd|hd|nvme|disk)'; then
         echo "🛑 BLOCKED: dd command writing directly to disk device" >&2
         echo "Command: $COMMAND" >&2
         exit 2
     fi
 
     # mkfs (format disk)
-    if echo "$COMMAND" | grep -qE 'mkfs'; then
+    if cmd_matches -E 'mkfs'; then
         echo "🛑 BLOCKED: mkfs command (disk formatting)" >&2
         echo "Command: $COMMAND" >&2
         exit 2
     fi
 
     # Commands that could exfiltrate data
-    if echo "$COMMAND" | grep -qE '(curl|wget|nc|netcat)\s+.*\.(env|pem|key|secret)'; then
+    if cmd_matches -E '(^|[^a-zA-Z0-9_])(curl|wget|nc|netcat)\s+.*\.(env(rc)?|pem|key(store)?|secrets?)([^a-zA-Z0-9]|$)'; then
         echo "⚠️ BLOCKED: Command appears to exfiltrate sensitive files" >&2
         echo "Command: $COMMAND" >&2
         exit 2
     fi
 
     # Reading .env files via cat/less/head/tail
-    if echo "$COMMAND" | grep -qE '(cat|less|head|tail|more|bat)\s+.*\.env'; then
+    if cmd_matches -E '(cat|less|head|tail|more|bat)\s+.*\.env(rc)?([^a-zA-Z0-9]|$)'; then
         echo "⚠️ BLOCKED: Reading .env file via $COMMAND" >&2
         echo "Tip: Use environment variables instead of reading .env directly" >&2
         exit 2
@@ -247,17 +276,44 @@ git() { command git -c core.fsmonitor=false -c core.untrackedCache=false "$@"; }
 # commit from the target repo, so the gate never runs git in a directory named
 # by the command text.
 TARGET_DIR=""
-case "$GIT_COMMIT_OPTS" in
-    *--git-dir*|*--work-tree*|*-C*-C*)
-        echo "🚧 Pre-commit gate: run a plain \`git commit\` from inside the repo (no --git-dir," >&2
-        echo "   --work-tree or repeated -C), so the gate checks the right repo." >&2
-        exit 2 ;;
-esac
-RE_OPT_C="-C[[:space:]]+${GIT_ARG}"
+block_redirected_commit() {
+    echo "🚧 Pre-commit gate: run a plain \`git commit\` from inside the repo (no --git-dir," >&2
+    echo "   --work-tree or repeated -C), so the gate checks the right repo." >&2
+    exit 2
+}
+# Walk the global options word by word, so a `-C` inside a path or a config
+# value is not taken for the option. More options than anyone types: block.
+RE_WORD="^[[:space:]]+${GIT_ARG}"
+OPTS_LEFT="$GIT_COMMIT_OPTS"
+OPT_PENDING=""  # option whose value is the next word
+OPT_COUNT=0
+while [[ "$OPTS_LEFT" =~ $RE_WORD ]]; do
+    OPT_WORD="${BASH_REMATCH[1]}"
+    OPTS_LEFT="${OPTS_LEFT:${#BASH_REMATCH[0]}}"
+    OPT_COUNT=$((OPT_COUNT + 1))
+    [[ "$OPT_COUNT" -le 40 ]] || block_redirected_commit
+    if [[ -n "$OPT_PENDING" ]]; then
+        if [[ "$OPT_PENDING" == "-C" ]]; then
+            [[ -z "$TARGET_DIR" ]] || block_redirected_commit
+            TARGET_DIR="$OPT_WORD"
+        fi
+        OPT_PENDING=""
+        continue
+    fi
+    # Only an option-sized prefix is unquoted: `//` is slow on a huge word.
+    OPT_WORD="${OPT_WORD:0:64}"
+    OPT_WORD="${OPT_WORD//[\"\'\\]/}"
+    case "$OPT_WORD" in
+        --git-dir*|--work-tree*) block_redirected_commit ;;
+        # The options that take their value as a separate word.
+        -C|-c|--namespace|--config-env|--attr-source|--super-prefix) OPT_PENDING="$OPT_WORD" ;;
+    esac
+done
+[[ -z "$OPTS_LEFT" && -z "$OPT_PENDING" ]] || block_redirected_commit
 RE_CD="^[[:space:]]*cd[[:space:]]+${GIT_ARG}[[:space:]]*(&&|;)"
-if [[ "$GIT_COMMIT_OPTS" =~ $RE_OPT_C ]]; then
-    TARGET_DIR="${BASH_REMATCH[1]}"
-elif [[ "$COMMAND" =~ $RE_CD ]]; then
+if [[ "$COMMAND" =~ $RE_CD ]]; then
+    # With both, -C is relative to the cd target, which is not resolved here.
+    [[ -z "$TARGET_DIR" ]] || block_redirected_commit
     TARGET_DIR="${BASH_REMATCH[1]}"
 fi
 if [[ -n "$TARGET_DIR" ]]; then
@@ -276,12 +332,12 @@ if [[ -n "$TARGET_DIR" ]]; then
 fi
 
 # Don't gate --amend (rewriting an already-gated commit).
-if echo "$COMMAND" | grep -qE '\-\-amend'; then
+if cmd_matches -E '\-\-amend'; then
     exit 0
 fi
 
 # --allow-empty only bypasses when the commit is genuinely empty.
-if echo "$COMMAND" | grep -qE '\-\-allow-empty'; then
+if cmd_matches -E '\-\-allow-empty'; then
     STAGED_LINES=$(git diff --cached --no-ext-diff --no-textconv --numstat 2>/dev/null | awk '{s+=$1+$2} END {print s+0}')
     if [[ "$STAGED_LINES" -eq 0 ]]; then
         exit 0
@@ -320,7 +376,7 @@ DOC_PATTERNS='(readme|changelog|doc/|docs/|\.md$)'
 # ---------------------------------------------------------------------------
 # Determine what's being committed
 # ---------------------------------------------------------------------------
-if echo "$COMMAND" | grep -qE ' -[a-zA-Z]*a| --all'; then
+if cmd_matches -E ' -[a-zA-Z]*a| --all'; then
     DIFF_REF="HEAD"
 else
     DIFF_REF="--cached"

@@ -8,7 +8,7 @@
 # Edit/Write operations target ordinary code files in non-sensitive
 # directories — those exit immediately with no Python startup cost.
 #
-# Detection rule: extract file_path with a cheap grep+sed (avoiding `jq`),
+# Detection rule: extract file_path with a cheap grep (avoiding `jq`),
 # match it against a coarse OR-of-suspicious-patterns. Any match hands off
 # to block-secrets.py for the authoritative decision (which still applies
 # the SAFE_FILENAMES allowlist for .env.example, .env.template, etc.).
@@ -29,24 +29,32 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 
 INPUT=$(cat)
 
-# Cheap JSON extract — tool_input.file_path is always a flat string.
-# If the regex misses (e.g., escaped quotes), FILE_PATH stays empty and we
-# fall through to Python so security is never silently skipped.
-FILE_PATH=$(printf '%s' "$INPUT" \
-    | grep -oE '"file_path"[[:space:]]*:[[:space:]]*"[^"]*"' \
-    | head -1 \
-    | sed -E 's/^"file_path"[[:space:]]*:[[:space:]]*"//; s/"$//')
+# Cheap JSON extract — one output line per "file_path" key, with its value when
+# that is a string on the same line. The value is trusted only if there is
+# exactly one key and no backslash (an escape such as \" or \u002e means the raw
+# text is not the real path). Everything else leaves FILE_PATH empty.
+# `|| true`: grep exits 1 on no match, which must reach the fallback below.
+MATCH=$(printf '%s' "$INPUT" \
+    | grep -oE '"file_path"([[:space:]]*:[[:space:]]*"[^"]*")?' || true)
+FILE_PATH=""
+case "$MATCH" in
+    *$'\n'*|*\\*) ;;
+    '"file_path"'*:*'"')  # shortest-match strips only: `##*` is quadratic on a huge path
+        FILE_PATH="${MATCH#*:}"; FILE_PATH="${FILE_PATH#*\"}"; FILE_PATH="${FILE_PATH%\"}" ;;
+esac
 
-# No file_path detected — let Python handle whatever this is (it has its own
-# fail-open error handling and may fall back on tool_input.path / .filename).
+# No path parsed with certainty — let Python handle whatever this is (it has its
+# own fail-open error handling and may fall back on tool_input.path / .filename).
 if [[ -z "$FILE_PATH" ]]; then
     exec python3 "$CLAUDE_DIR/hooks/block-secrets.py" <<< "$INPUT"
 fi
 
-# Sensitive-extension shortlist — any of these need Python's full check
-# (Python also handles the case where the extension is uppercase, etc.).
+# Match without regard to case, as macOS file systems do (.SSH is .ssh).
+shopt -s nocasematch
+
+# Sensitive-extension shortlist — any of these need Python's full check.
 case "$FILE_PATH" in
-    *.pem|*.PEM|*.key|*.KEY|*.p12|*.pfx|*.jks|*.keystore|*.crt|*.cer)
+    *.pem|*.key|*.p12|*.pfx|*.jks|*.keystore|*.crt|*.cer)
         exec python3 "$CLAUDE_DIR/hooks/block-secrets.py" <<< "$INPUT"
         ;;
 esac
@@ -56,8 +64,7 @@ esac
 # allow-listing .env.example, .env.template, .env.sample, .env.schema.
 case "$FILE_PATH" in
     *.env|*.env.*|*/.env|*/.env.*|\
-    *secret*|*Secret*|*SECRET*|\
-    *credential*|*Credential*|*CREDENTIAL*|\
+    *secret*|*credential*|\
     *id_rsa*|*id_ed25519*|*id_ecdsa*|*id_dsa*|\
     *known_hosts*|*authorized_keys*|\
     *.npmrc|*.pypirc|*.yarnrc|\
